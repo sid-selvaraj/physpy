@@ -11,6 +11,8 @@ from physpy.quantum.schrodinger_2d import (
     SchrodingerSolver2D, ParticleInBox2D, HarmonicOscillator2D, CustomPotential2D
 )
 from physpy.constants import hbar, m_electron
+from physpy.quantum.schrodinger_1d import CustomPotential, SchrodingerSolver1D
+from physpy.quantum.schrodinger_2d import CircularWell2D
 
 
 class TestParticleInBox2D:
@@ -370,3 +372,84 @@ class TestAnalyticComparison:
 
         E = solver.energy_analytic(1, 1)
         assert np.isnan(E)
+
+
+# ---------------------------------------------------------------------------
+# Regression and precision tests for the rewritten solver
+# ---------------------------------------------------------------------------
+
+
+
+class TestRewrite:
+    def test_separable_asymmetric_potential_on_nonsquare_grid(self):
+        """V = Vx(x) + Vy(y) on Nx ≠ Ny: 2D levels are sums of 1D levels.
+
+        This catches the old Kronecker-ordering bug, which paired the x
+        kinetic operator with the y grid.
+        """
+        Vx = lambda x: 2e-19 * (x / 1e-9) ** 2 + 5e-20 * (x / 1e-9)   # noqa: E731
+        Vy = lambda y: 8e-20 * (y / 1e-9) ** 4                         # noqa: E731
+        pot = CustomPotential2D(lambda x, y: Vx(x)[None, :] + Vy(y)[:, None])
+        xr, yr = (-2e-9, 2e-9), (-1.5e-9, 1.5e-9)
+        s2 = SchrodingerSolver2D(pot, xr, yr, num_points_x=91, num_points_y=61,
+                                 num_states=6, order=4)
+        E2, _ = s2.solve()
+        ex, _ = SchrodingerSolver1D(CustomPotential(Vx), *xr, num_points=91, num_states=6).solve()
+        ey, _ = SchrodingerSolver1D(CustomPotential(Vy), *yr, num_points=61, num_states=6).solve()
+        sums = np.sort((ex[:, None] + ey[None, :]).ravel())[:6]
+        assert np.allclose(E2, sums, rtol=1e-9)
+
+    def test_rectangular_box_orientation(self):
+        """Ly = 2 Lx: the first excited state has its node across y."""
+        box = ParticleInBox2D(Lx=1e-9, Ly=2e-9)
+        s = SchrodingerSolver2D(box, (0, 1e-9), (0, 2e-9), 41, 81, num_states=3, order=4)
+        E, psi = s.solve()
+        assert np.allclose(E, box.spectrum(3), rtol=1e-5)
+        p = psi[:, :, 1]
+        assert np.count_nonzero(np.diff(np.sign(p[3:-3, 20]))) == 1   # node along y
+        assert np.count_nonzero(np.diff(np.sign(p[40, 3:-3]))) == 0   # none along x
+
+    def test_fourth_order_box_precision(self):
+        box = ParticleInBox2D(Lx=1e-9, Ly=1.3e-9)
+        s = SchrodingerSolver2D(box, (0, 1e-9), (0, 1.3e-9), 61, 81, num_states=10, order=4)
+        E, _ = s.solve()
+        assert np.allclose(E, box.spectrum(10), rtol=2e-5)
+
+    def test_circular_well_bessel_zeros(self):
+        """Non-separable hard-wall shape: levels from Bessel zeros, incl. degeneracy."""
+        well = CircularWell2D(R=1e-9)
+        exact = well.spectrum(6)
+
+        def solve(n):
+            s = SchrodingerSolver2D(well, (-1.05e-9, 1.05e-9), (-1.05e-9, 1.05e-9), n, n,
+                                    num_states=6)
+            return s.solve()[0]
+
+        E1, E2 = solve(101), solve(201)
+        assert np.all(np.abs(E2 / exact - 1) < 0.01)
+        # Staircase boundary: O(h) convergence
+        assert 1.6 < np.abs(E1[0] / exact[0] - 1) / np.abs(E2[0] / exact[0] - 1) < 2.6
+        # m = ±1 degeneracy is reproduced
+        assert np.isclose(E2[1], E2[2], rtol=1e-9)
+
+    def test_qho_spectrum_with_degeneracies(self):
+        omega = 1e15
+        q = HarmonicOscillator2D(omega=omega)
+        ell = np.sqrt(hbar / (q.mass * omega))
+        s = SchrodingerSolver2D(q, (-8 * ell, 8 * ell), (-8 * ell, 8 * ell), 100, 100,
+                                num_states=10, order=4)
+        E, _ = s.solve()
+        assert np.allclose(E, q.spectrum(10), rtol=2e-4)
+
+    def test_mass_dependence(self):
+        box = ParticleInBox2D(1e-9, 1e-9)
+        s = SchrodingerSolver2D(box, (0, 1e-9), (0, 1e-9), 41, 41, mass=2 * m_electron,
+                                num_states=1, order=4)
+        E, _ = s.solve()
+        assert np.isclose(E[0], s.energy_analytic(1, 1), rtol=1e-4)
+        assert np.isclose(s.energy_analytic(1, 1), box.energy_analytic(1, 1) / 2)
+
+    def test_bad_potential_shape_rejected(self):
+        pot = CustomPotential2D(lambda x, y: np.zeros((len(x), len(y))))
+        with pytest.raises(ValueError, match="shape"):
+            SchrodingerSolver2D(pot, (0, 1), (0, 1), 10, 12)

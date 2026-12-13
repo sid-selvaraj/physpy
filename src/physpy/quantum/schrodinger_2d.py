@@ -1,79 +1,83 @@
 """
 physpy.quantum.schrodinger_2d
 =============================
-2D time-independent Schrödinger equation solver.
+2D time-independent Schrödinger equation, ``-ħ²/(2m) ∇²ψ + V(x, y) ψ = E ψ``.
 
-Solves -ℏ²/(2m) · ∇²ψ + V(x,y)ψ = E·ψ using separation of variables
-for separable potentials (V = Vx(x) + Vy(y)) and direct discretization
-for non-separable potentials.
+Finite differences on a rectangular grid whose outer edge is a hard wall
+(ψ = 0, imposed exactly via interior unknowns). Grid points where ``V`` is
+``+inf`` are removed too, so arbitrary hard-wall shapes (circles, stadiums,
+...) are supported. The sparse Hamiltonian is real-symmetric, and the
+lowest states are found with shift-invert Lanczos (``eigsh``) — robust and
+fast compared with ARPACK's ``which='SM'`` mode.
 
-For separable potentials: solve 1D problems independently, combine solutions.
-For general potentials: 2D finite-difference matrix eigenvalue problem.
-
-Design note: Exploits potential separability when available for efficiency,
-but supports arbitrary 2D potentials via direct 2D discretization.
+Arrays follow NumPy's image convention: ``V`` and each wavefunction have
+shape ``(Ny, Nx)``, row index = y, column index = x.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 import numpy as np
-from scipy.sparse import diags, kron, eye, csr_matrix
-from scipy.sparse.linalg import eigs
+from scipy.sparse import diags, eye, kron
+from scipy.sparse.linalg import eigsh
+from scipy.special import jn_zeros
 
 from physpy.constants import hbar, m_electron
 
 
 class Potential2D:
-    """Base class for 2D quantum potentials."""
+    """Base class for 2D potentials. ``evaluate`` returns shape ``(len(y), len(x))``."""
 
     def evaluate(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        """Evaluate V(x, y) on 2D grid. Shape: (len(y), len(x))."""
         raise NotImplementedError
 
     def name(self) -> str:
-        """Potential name for labeling."""
         raise NotImplementedError
 
     def is_separable(self) -> bool:
-        """Whether potential is separable: V(x,y) = Vx(x) + Vy(y)."""
         return False
+
+    def energy_analytic(self, nx: int, ny: int, mass: float = m_electron) -> float:
+        return np.nan
 
 
 class ParticleInBox2D(Potential2D):
-    """2D infinite square well: V=0 inside [0,Lx]×[0,Ly], V=∞ elsewhere."""
+    """Rectangular infinite well ``[0, Lx] × [0, Ly]`` (solve on exactly that domain).
+
+    ``E = π²ħ²/(2m) (nx²/Lx² + ny²/Ly²)``, ``nx, ny ≥ 1``.
+    """
 
     def __init__(self, Lx: float, Ly: float):
-        self.Lx = Lx
-        self.Ly = Ly
+        self.Lx, self.Ly = Lx, Ly
 
-    def evaluate(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        """Potential is zero inside box."""
-        X, Y = np.meshgrid(x, y)
-        return np.zeros_like(X, dtype=float)
+    def evaluate(self, x, y):
+        return np.zeros((len(y), len(x)))
 
     def name(self) -> str:
-        return f"2D Particle in a Box (Lx={self.Lx*1e9:.1f}nm, Ly={self.Ly*1e9:.1f}nm)"
+        return f"2D Particle in a Box ({self.Lx * 1e9:.2f} nm × {self.Ly * 1e9:.2f} nm)"
 
     def is_separable(self) -> bool:
         return True
 
-    def energy_analytic(self, nx: int, ny: int) -> float:
-        """E_nx,ny = π²ℏ²/(2m) · (nx²/Lx² + ny²/Ly²)."""
-        return (np.pi**2 * hbar**2 / (2 * m_electron)) * (nx**2 / self.Lx**2 + ny**2 / self.Ly**2)
+    def energy_analytic(self, nx: int, ny: int, mass: float = m_electron) -> float:
+        return (np.pi**2 * hbar**2 / (2 * mass)) * (nx**2 / self.Lx**2 + ny**2 / self.Ly**2)
+
+    def spectrum(self, count: int, mass: float = m_electron) -> np.ndarray:
+        """The lowest ``count`` exact levels (with degeneracies)."""
+        n = int(np.ceil(np.sqrt(count))) + 3
+        E = sorted(self.energy_analytic(i, j, mass) for i in range(1, n + 1) for j in range(1, n + 1))
+        return np.array(E[:count])
 
 
 class HarmonicOscillator2D(Potential2D):
-    """2D isotropic harmonic oscillator: V(x,y) = 0.5·m·ω²·(x² + y²)."""
+    """Isotropic oscillator ``½mω²(x² + y²)``; ``E = ħω(nx + ny + 1)``."""
 
     def __init__(self, omega: float, mass: float = m_electron):
-        self.omega = omega
-        self.mass = mass
+        self.omega, self.mass = omega, mass
 
-    def evaluate(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        """2D harmonic potential."""
+    def evaluate(self, x, y):
         X, Y = np.meshgrid(x, y)
         return 0.5 * self.mass * self.omega**2 * (X**2 + Y**2)
 
@@ -83,53 +87,99 @@ class HarmonicOscillator2D(Potential2D):
     def is_separable(self) -> bool:
         return True
 
-    def energy_analytic(self, nx: int, ny: int) -> float:
-        """E_nx,ny = ℏω(nx + ny + 1)."""
+    def energy_analytic(self, nx: int, ny: int, mass: float = m_electron) -> float:
         return hbar * self.omega * (nx + ny + 1)
+
+    def spectrum(self, count: int, mass: float = m_electron) -> np.ndarray:
+        E = []
+        level = 0
+        while len(E) < count:
+            E += [hbar * self.omega * (level + 1)] * (level + 1)
+            level += 1
+        return np.array(E[:count])
+
+
+class CircularWell2D(Potential2D):
+    """
+    Circular infinite well of radius ``R`` centred at ``(x0, y0)``.
+
+    Not separable in Cartesian coordinates, so it exercises the general
+    solver. Exact levels: ``E = ħ² j_{m,n}² / (2 m R²)`` with ``j_{m,n}`` the
+    n-th zero of the Bessel function ``J_m``; states with ``m ≠ 0`` are
+    doubly degenerate.
+    """
+
+    def __init__(self, R: float, x0: float = 0.0, y0: float = 0.0):
+        self.R, self.x0, self.y0 = R, x0, y0
+
+    def evaluate(self, x, y):
+        X, Y = np.meshgrid(x, y)
+        return np.where((X - self.x0) ** 2 + (Y - self.y0) ** 2 < self.R**2, 0.0, np.inf)
+
+    def name(self) -> str:
+        return f"Circular well (R={self.R * 1e9:.2f} nm)"
+
+    def spectrum(self, count: int, mass: float = m_electron) -> np.ndarray:
+        levels = []
+        for m in range(0, count + 1):
+            for z in jn_zeros(m, count):
+                E = hbar**2 * z**2 / (2 * mass * self.R**2)
+                levels += [E] if m == 0 else [E, E]
+        return np.sort(levels)[:count]
 
 
 class CustomPotential2D(Potential2D):
-    """User-defined 2D potential."""
+    """User-defined ``func(x, y) -> V`` with output shape ``(len(y), len(x))``."""
 
     def __init__(self, func: Callable[[np.ndarray, np.ndarray], np.ndarray], name_str: str = "Custom2D"):
         self._func = func
         self._name = name_str
 
-    def evaluate(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        """Evaluate custom 2D potential."""
+    def evaluate(self, x, y):
         return self._func(x, y)
 
     def name(self) -> str:
         return self._name
 
 
+def _second_difference(n: int, h: float, order: int):
+    """Sparse (-d²/dx²) on n interior points between hard walls."""
+    if order == 2:
+        return diags([-np.ones(n - 1), 2 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1]) / h**2
+    c0, c1, c2 = 30 / 12, -16 / 12, 1 / 12
+    main = np.full(n, c0)
+    main[[0, -1]] -= c2  # antisymmetric continuation through the wall
+    return diags([np.full(n - 2, c2), np.full(n - 1, c1), main, np.full(n - 1, c1),
+                  np.full(n - 2, c2)], [-2, -1, 0, 1, 2]) / h**2
+
+
 @dataclass
 class SchrodingerSolver2D:
     """
-    Solves 2D time-independent Schrödinger equation.
-
-    For separable potentials (V = Vx(x) + Vy(y)), uses separation of variables
-    for efficiency. For general potentials, uses 2D finite-difference discretization
-    with sparse matrix eigenvalue solver.
+    Lowest eigenstates of the 2D time-independent Schrödinger equation.
 
     Parameters
     ----------
     potential : Potential2D
-        The 2D potential V(x, y).
-    x_range, y_range : tuple
-        Domain boundaries: (x_min, x_max), (y_min, y_max).
+    x_range, y_range : (float, float)
+        Rectangular domain; its boundary is a hard wall.
     num_points_x, num_points_y : int
-        Grid resolution in x and y. Default 100.
-    mass : float, optional
-        Particle mass in kg. Default: electron mass.
-    num_states : int, optional
-        Number of eigenvalues/eigenvectors to compute. Default 5.
+        Grid points per axis, including the walls. Default 100.
+    mass : float
+        Particle mass (kg). Default: electron.
+    num_states : int
+        Number of lowest states. Default 5.
+    order : {2, 4}
+        Finite-difference order. Default 2. Order 4 pays off for smooth
+        potentials on rectangles; curved hard walls are O(h) either way.
 
     Examples
     --------
     >>> box = ParticleInBox2D(Lx=1e-9, Ly=1e-9)
-    >>> solver = SchrodingerSolver2D(box, x_range=(0, 1e-9), y_range=(0, 1e-9))
-    >>> energies, wavefunctions = solver.solve()
+    >>> s = SchrodingerSolver2D(box, (0, 1e-9), (0, 1e-9), 60, 60, order=4)
+    >>> E, psi = s.solve()
+    >>> bool(abs(E[0] / box.energy_analytic(1, 1) - 1) < 1e-5)
+    True
     """
 
     potential: Potential2D
@@ -139,152 +189,96 @@ class SchrodingerSolver2D:
     num_points_y: int = 100
     mass: float = m_electron
     num_states: int = 5
+    order: int = 2
+    _cache: tuple | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self):
-        self.x = np.linspace(self.x_range[0], self.x_range[1], self.num_points_x)
-        self.y = np.linspace(self.y_range[0], self.y_range[1], self.num_points_y)
+        if self.order not in (2, 4):
+            raise ValueError("order must be 2 or 4")
+        self.x = np.linspace(*self.x_range, self.num_points_x)
+        self.y = np.linspace(*self.y_range, self.num_points_y)
         self.dx = self.x[1] - self.x[0]
         self.dy = self.y[1] - self.y[0]
-
-        # 2D grid
         self.X, self.Y = np.meshgrid(self.x, self.y)
-        self.V = self.potential.evaluate(self.x, self.y)
+        with np.errstate(all="ignore"):
+            self.V = np.asarray(self.potential.evaluate(self.x, self.y), dtype=float)
+        if self.V.shape != (self.num_points_y, self.num_points_x):
+            raise ValueError(f"potential.evaluate returned shape {self.V.shape}, expected "
+                             f"{(self.num_points_y, self.num_points_x)} = (len(y), len(x))")
+
+    def hamiltonian(self):
+        """Sparse Hamiltonian on the allowed interior points, and their mask."""
+        nx, ny = self.num_points_x - 2, self.num_points_y - 2
+        c = hbar**2 / (2 * self.mass)
+        Dx = _second_difference(nx, self.dx, self.order)
+        Dy = _second_difference(ny, self.dy, self.order)
+        # Flattened row-major (y slow, x fast): index = iy * nx + ix
+        T = c * (kron(eye(ny), Dx) + kron(Dy, eye(nx)))
+        V_in = self.V[1:-1, 1:-1]
+        allowed = np.isfinite(V_in)
+        keep = np.flatnonzero(allowed.ravel())
+        H = (T + diags(np.where(allowed, V_in, 0.0).ravel())).tocsr()[keep][:, keep]
+        mask = np.zeros_like(self.V, dtype=bool)
+        mask[1:-1, 1:-1] = allowed
+        return H.tocsc(), mask
 
     def solve(self) -> tuple[np.ndarray, np.ndarray]:
         """
-        Solve 2D Schrödinger equation.
-
         Returns
         -------
-        energies : ndarray
-            Sorted eigenvalues (energies) in Joules.
-        wavefunctions : ndarray
-            Eigenvectors with shape (num_points_y, num_points_x, num_states).
-            Each [:, :, n] is a normalized 2D wavefunction ψ_n(x,y).
+        energies : ndarray (k,)
+        wavefunctions : ndarray (Ny, Nx, k)
+            Real, normalized so that ``Σ|ψ|² dx dy = 1``.
         """
-        Nx, Ny = self.num_points_x, self.num_points_y
-        N = Nx * Ny
+        H, mask = self.hamiltonian()
+        n = H.shape[0]
+        k = min(self.num_states, n - 2)
+        V_allowed = self.V[mask]
+        # T is positive semi-definite, so min(V) is a strict lower bound for E.
+        scale = max(np.ptp(V_allowed), hbar**2 / (2 * self.mass) * (1 / self.dx**2 + 1 / self.dy**2) * 1e-3)
+        sigma = V_allowed.min() - 1e-3 * scale
+        vals, vecs = eigsh(H, k=k, sigma=sigma, which="LM")
+        order = np.argsort(vals)
+        vals, vecs = vals[order], vecs[:, order]
+        psi = np.zeros((self.num_points_y, self.num_points_x, k))
+        psi[mask] = vecs
+        psi /= np.sqrt(np.sum(psi**2, axis=(0, 1)) * self.dx * self.dy)
+        self._cache = (vals, psi)
+        return vals, psi
 
-        # Kinetic energy coefficients
-        KE_x = -hbar**2 / (2 * self.mass * self.dx**2)
-        KE_y = -hbar**2 / (2 * self.mass * self.dy**2)
-
-        # Build 2D Hamiltonian using Kronecker products
-        # H = T_x ⊗ I_y + I_x ⊗ T_y + V
-
-        # 1D kinetic operators (tridiagonal)
-        diag_main_x = np.full(Nx, -2.0 * KE_x)
-        diag_off_x = np.full(Nx - 1, KE_x)
-        T_x = diags([diag_off_x, diag_main_x, diag_off_x], [-1, 0, 1], shape=(Nx, Nx), format="csr")
-
-        diag_main_y = np.full(Ny, -2.0 * KE_y)
-        diag_off_y = np.full(Ny - 1, KE_y)
-        T_y = diags([diag_off_y, diag_main_y, diag_off_y], [-1, 0, 1], shape=(Ny, Ny), format="csr")
-
-        # Kronecker products: T_x ⊗ I_y + I_x ⊗ T_y
-        I_x = eye(Nx, format="csr")
-        I_y = eye(Ny, format="csr")
-
-        T = kron(T_x, I_y, format="csr") + kron(I_x, T_y, format="csr")
-
-        # Potential operator (diagonal)
-        V_flat = self.V.flatten()
-        V_op = diags(V_flat, 0, shape=(N, N), format="csr")
-
-        # Full Hamiltonian
-        H = T + V_op
-
-        # Solve eigenvalue problem
-        k = min(self.num_states, N - 2)
-        try:
-            eigenvalues, eigenvectors = eigs(H, k=k, which='SM', return_eigenvectors=True)
-        except Exception as e:
-            raise ValueError(f"2D eigenvalue solver failed: {e}")
-
-        # Sort by energy
-        idx = np.argsort(eigenvalues.real)
-        eigenvalues = eigenvalues[idx].real
-        eigenvectors = eigenvectors[:, idx].real
-
-        # Normalize each wavefunction
-        for i in range(eigenvectors.shape[1]):
-            psi_flat = eigenvectors[:, i]
-            norm = np.sqrt(np.sum(np.abs(psi_flat)**2) * self.dx * self.dy)
-            if norm > 0:
-                eigenvectors[:, i] /= norm
-
-        # Reshape wavefunctions to 2D
-        wavefunctions_2d = np.zeros((Ny, Nx, k), dtype=float)
-        for i in range(k):
-            wavefunctions_2d[:, :, i] = eigenvectors[:, i].reshape((Ny, Nx))
-
-        return eigenvalues, wavefunctions_2d
+    def _solution(self):
+        return self._cache if self._cache is not None else self.solve()
 
     def energy_analytic(self, nx: int, ny: int) -> float:
-        """
-        Get analytic energy if available (separable potentials only).
-        """
-        if isinstance(self.potential, ParticleInBox2D):
-            return self.potential.energy_analytic(nx, ny)
-        elif isinstance(self.potential, HarmonicOscillator2D):
-            return self.potential.energy_analytic(nx, ny)
-        else:
-            return np.nan
+        return self.potential.energy_analytic(nx, ny, mass=self.mass)
 
     def probability_density(self, wavefunction_2d: np.ndarray) -> np.ndarray:
-        """Probability density ρ(x,y) = |ψ(x,y)|²."""
-        return np.abs(wavefunction_2d)**2
+        return np.abs(wavefunction_2d) ** 2
 
     def plot(self, ax=None, show: bool = True, state_idx: int = 0):
-        """
-        Plot 2D wavefunction and potential.
-
-        Parameters
-        ----------
-        ax : matplotlib axis, optional
-        show : bool
-            Whether to call plt.show().
-        state_idx : int
-            Which eigenstate to plot (0 = ground state).
-        """
+        """Probability density of one eigenstate (2D map + 3D surface)."""
         import matplotlib.pyplot as plt
-        from mpl_toolkits.mplot3d import Axes3D
 
         if ax is None:
             fig = plt.figure(figsize=(14, 5))
             ax1 = fig.add_subplot(121)
-            ax2 = fig.add_subplot(122, projection='3d')
+            ax2 = fig.add_subplot(122, projection="3d")
         else:
             ax1, ax2 = ax if isinstance(ax, tuple) else (ax, None)
-
-        # Solve to get wavefunctions
-        energies, wavefunctions = self.solve()
-
-        psi = wavefunctions[:, :, state_idx]
-        prob_density = self.probability_density(psi)
-        E = energies[state_idx]
-
-        # Plot 1: Contour plot of probability density
-        levels = np.linspace(0, np.max(prob_density), 15)
-        contour = ax1.contourf(self.X * 1e9, self.Y * 1e9, prob_density, levels=levels, cmap='viridis')
-        ax1.contour(self.X * 1e9, self.Y * 1e9, prob_density, levels=levels, colors='black', alpha=0.2, linewidths=0.5)
-        plt.colorbar(contour, ax=ax1, label='|ψ|²')
-        ax1.set_xlabel('x (nm)', fontweight='bold')
-        ax1.set_ylabel('y (nm)', fontweight='bold')
-        ax1.set_title(f'State {state_idx}: E = {E:.3e} J', fontweight='bold')
-        ax1.set_aspect('equal')
-
-        # Plot 2: 3D surface of probability density (if available)
+        energies, psi = self._solution()
+        rho = self.probability_density(psi[:, :, state_idx])
+        cf = ax1.contourf(self.X * 1e9, self.Y * 1e9, rho, levels=20, cmap="viridis")
+        plt.colorbar(cf, ax=ax1, label="|ψ|²")
+        ax1.set_xlabel("x (nm)")
+        ax1.set_ylabel("y (nm)")
+        ax1.set_title(f"State {state_idx}: E = {energies[state_idx]:.3e} J")
+        ax1.set_aspect("equal")
         if ax2 is not None:
-            surf = ax2.plot_surface(self.X * 1e9, self.Y * 1e9, prob_density, cmap='viridis', alpha=0.9)
-            ax2.set_xlabel('x (nm)', fontweight='bold')
-            ax2.set_ylabel('y (nm)', fontweight='bold')
-            ax2.set_zlabel('|ψ|²', fontweight='bold')
-            ax2.set_title(f'3D View: State {state_idx}', fontweight='bold')
-            plt.colorbar(surf, ax=ax2, label='|ψ|²')
-
+            ax2.plot_surface(self.X * 1e9, self.Y * 1e9, rho, cmap="viridis", linewidth=0)
+            ax2.set_xlabel("x (nm)")
+            ax2.set_ylabel("y (nm)")
+            ax2.set_zlabel("|ψ|²")
         if show:
             plt.tight_layout()
             plt.show()
-
         return (ax1, ax2) if ax2 is not None else ax1
