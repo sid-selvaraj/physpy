@@ -2,273 +2,301 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests: 186 passing](https://img.shields.io/badge/Tests-186%20passing-brightgreen.svg)](#running-tests)
-[![Coverage: >90%](https://img.shields.io/badge/Coverage-%3E90%25-brightgreen.svg)](#running-tests)
+[![Tests: 186 passing](https://img.shields.io/badge/Tests-186%20passing-brightgreen.svg)](#running-the-tests)
+[![Coverage: 86%](https://img.shields.io/badge/Coverage-86%25-green.svg)](#running-the-tests)
 
-**An open-source Python toolkit for computational physics.**
+**An open-source Python toolkit for computational physics, where every solver is checked against exact physics.**
 
-PhysPy lets you simulate, visualize, and compute physics concepts interactively.
-It builds on NumPy and SciPy to provide physics-specific tools across mechanics,
-electromagnetism, quantum mechanics, and more — with **every numerical result
-validated against a known analytic solution** wherever one exists.
-
-> 🚀 **Status: active development.** Mechanics, electromagnetism (statics,
-> DC/AC/transient circuits, FDTD waves), quantum mechanics (1D/2D eigenstates,
-> wavepacket dynamics, scattering) and thin-film optics are implemented and
-> validated against exact results. The full suite runs in about 6 seconds.
+PhysPy simulates and visualizes mechanics, electromagnetism, quantum mechanics
+and optics on top of NumPy and SciPy. Each numerical method is tested against
+closed-form solutions, conservation laws or theorems, often to 1e-6 or better,
+and the test suite also measures each method's convergence order.
 
 ## Why PhysPy?
 
-Most physics simulation code lives in one-off Jupyter notebooks: hard to
-reuse, hard to trust, and easy to get subtly wrong. PhysPy aims to be:
+Most physics simulation code lives in one-off notebooks, and it is easy to get
+subtly wrong in ways that still produce plausible-looking plots. PhysPy is
+built around three ideas:
 
-- **Physically validated** — every simulated result is checked against an
-  analytic solution or a known physical law wherever possible.
-- **Interactive** — one method call gets you a plot, not a wall of numbers.
-- **Built to grow** — a consistent architecture (numerical core + analytic
-  checks + visualization) that scales from a projectile to a many-body
-  simulation without a redesign.
+- **Validated, not just plausible.** A wavepacket must spread exactly as
+  `σ(t) = σ₀√(1 + (ħt/2mσ₀²)²)`. A Bragg mirror must hit its closed-form peak
+  reflectance. A circuit must satisfy Tellegen's theorem to rounding error.
+- **Physics first, plots second.** `solve()`-style methods return plain NumPy
+  data, and `plot()` is an optional layer on top.
+- **Real numerical methods.** PhysPy uses Modified Nodal Analysis, 4th-order
+  finite differences, shift-invert Lanczos, split-step Fourier, Yee FDTD and
+  characteristic-matrix optics, each documented with its accuracy and its
+  limits.
 
 ## Installation
 
 ```bash
-git clone https://github.com/yourusername/physpy.git
+git clone https://github.com/sid-selvaraj/physpy.git
 cd physpy
 pip install -e ".[dev]"
 ```
 
+## What's inside
+
+| Domain | Module | Highlights |
+|---|---|---|
+| Mechanics | `physpy.mechanics` | Projectile motion with quadratic drag; N-body gravity |
+| Electrostatics | `physpy.electromagnetism.statics` | Point charges, dipoles, superposed fields and potentials |
+| Circuits | `physpy.electromagnetism.circuits` | MNA engine for **DC**, **AC phasor**, **frequency response** and **transient** analysis; Thévenin equivalents; per-element power |
+| EM waves | `physpy.electromagnetism.waves_em` | 1D Yee FDTD with dielectric, magnetic and lossy materials; Mur, PEC and periodic boundaries |
+| Quantum (1D) | `physpy.quantum` | Eigenstates (O(h⁴) stencil, exact hard walls), wavepacket dynamics (split-step Fourier), imaginary-time ground states, transfer-matrix scattering |
+| Quantum (2D) | `physpy.quantum.schrodinger_2d` | Eigenstates on rectangles or arbitrary hard-wall shapes |
+| Optics | `physpy.optics` | Fresnel coefficients, Brewster and critical angles, multilayer thin films (AR coatings, Bragg mirrors, Fabry-Pérot) |
+
+All inputs and outputs use **SI units**.
+
 ## Quickstart
 
-### Mechanics: Projectile Motion
+### Mechanics: projectile with air drag
 
 ```python
 from physpy import Projectile
 
-# A baseball launched at 30 m/s, 45 degrees, with real air resistance
-baseball = Projectile(
-    v0=30,
-    angle_deg=45,
-    mass=0.145,
-    drag_coefficient=0.47,
-    cross_section_area=0.0042,
+baseball = Projectile(v0=30, angle_deg=45, mass=0.145,
+                      drag_coefficient=0.47, cross_section_area=0.0042)
+sol = baseball.solve()
+print(f"Range with drag:    {sol['x'][-1]:.1f} m")
+print(f"Range without drag: {baseball.range_analytic():.1f} m")
+# baseball.plot()
+```
+
+### Circuits: DC, AC and transient analysis on one netlist
+
+```python
+import numpy as np
+from physpy.electromagnetism import (
+    Circuit, Resistor, Capacitor, Inductor, VoltageSource, ACVoltageSource,
 )
 
-sol = baseball.solve()
-print(f"Range with drag: {sol['x'][-1]:.2f} m")
-print(f"Range without drag: {baseball.range_analytic():.2f} m")
+# DC: a voltage divider and its Thévenin equivalent
+c = Circuit()
+c.add_node(0, gnd=True)
+c.add(0, 1, VoltageSource("V1", 12.0))     # V(1) - V(0) = 12 V
+c.add(1, 2, Resistor("R1", 4000.0))
+c.add(2, 0, Resistor("R2", 12000.0))
+dc = c.solve_dc()
+print(dc["node_voltages"][2], dc["branch_currents"]["V1"])   # 9.0 V, 0.75 mA
+print(c.thevenin(2))                                          # V_th = 9 V, R_th = 3 kΩ
 
-baseball.plot()  # visualizes trajectories
+# AC: series RLC band-pass, output across R
+rlc = Circuit()
+rlc.add_node(0, gnd=True)
+rlc.add(0, 1, ACVoltageSource("Vin", 1.0, frequency=1e3))
+rlc.add(1, 2, Inductor("L", 10e-3))
+rlc.add(2, 3, Capacitor("C", 1e-6))
+rlc.add(3, 0, Resistor("R", 50.0))
+bode = rlc.frequency_response(np.logspace(2, 4, 400), output_node=3)
+f_peak = bode["frequency"][np.argmax(bode["magnitude_db"])]
+print(f"resonance ≈ {f_peak:.0f} Hz")        # exact 1/(2π√LC) = 1592 Hz; sweep grid limits this
+
+# Transient: RC charging, trapezoidal integration
+rc = Circuit()
+rc.add_node(0, gnd=True)
+rc.add(0, 1, VoltageSource("V", 5.0))
+rc.add(1, 2, Resistor("R", 1e3))
+rc.add(2, 0, Capacitor("C", 1e-6))
+tr = rc.solve_transient(t_max=5e-3, dt=1e-5)
+print(tr["node_voltages"][2][-1])            # ≈ 5(1 - e⁻⁵) = 4.966 V
 ```
 
-### Electromagnetism: Electric Fields
+### Quantum: exact spectra, from a box to hydrogen
 
 ```python
-from physpy import PointCharge, ElectricField
+from physpy.quantum import (
+    SchrodingerSolver1D, ParticleInABox, MorsePotential, CoulombRadial,
+)
+from physpy.constants import e_charge
 
-# Two charges: +1 µC and -1 µC
-q1 = PointCharge(q=1e-6, x=-0.05, y=0)
-q2 = PointCharge(q=-1e-6, x=0.05, y=0)
-
-field = ElectricField(charges=[q1, q2])
-field.plot()  # visualizes field and equipotential lines
-```
-
-### Electromagnetism: DC Circuits
-
-```python
-from physpy import VoltageSource, Resistor, Circuit
-
-circuit = Circuit()
-circuit.add_node(0, gnd=True)
-circuit.add_node(1)
-circuit.add_connection(0, 1, VoltageSource('V1', voltage=10.0))
-circuit.add_connection(1, 0, Resistor('R1', resistance=1000.0))
-
-solution = circuit.solve_dc()
-print(f"V(node 1) = {solution['node_voltages'][1]:.2f} V")
-print(f"I(R1) = {solution['branch_currents']['R1']*1000:.2f} mA")
-```
-
-### Quantum Mechanics: 1D Schrödinger Solver
-
-```python
-from physpy import ParticleInABox, SchrodingerSolver1D
-
-# Electron in a 1 nm box
 box = ParticleInABox(L=1e-9)
-solver = SchrodingerSolver1D(box, x_min=0, x_max=1e-9)
+E, psi = SchrodingerSolver1D(box, x_min=0, x_max=1e-9).solve()
+print(E[0] / box.energy_analytic(1) - 1)          # ~1e-11 (4th-order stencil)
 
-energies, wavefunctions = solver.solve()
-print(f"Ground state energy: {energies[0]:.3e} J")
+# Hydrogen 1s from the radial equation: -13.6 eV
+a0 = 5.29177e-11
+E, u = SchrodingerSolver1D(CoulombRadial(Z=1, l=0), 0, 80 * a0,
+                           num_points=8000, num_states=3).solve()
+print(E / e_charge)                               # ≈ [-13.605, -3.401, -1.512] eV
 
-solver.plot()  # Visualize wavefunctions
+# Anharmonic Morse oscillator: ladder spacing shrinks exactly as predicted
+morse = MorsePotential(De=1 * e_charge, a=1e9)
+E, _ = SchrodingerSolver1D(morse, -1.5e-9, 15e-9, num_points=4000).solve()
+print([E[n] / morse.energy_analytic(n) - 1 for n in range(3)])   # < 1e-8
+# SchrodingerSolver1D(...).plot()
 ```
 
-Run the examples:
+### Quantum: wavepacket tunneling through a barrier
 
-```bash
-python examples/projectile_demo.py
-python examples/electric_field_demo.py
-python examples/circuit_demo.py
-python examples/quantum_demo.py
+```python
+import numpy as np
+from physpy.quantum import (
+    SchrodingerSolverTimeDep1D, RectangularBarrier, gaussian_wavepacket,
+)
+from physpy.constants import hbar, m_electron, e_charge
+
+barrier = RectangularBarrier(V0=1 * e_charge, width=0.5e-9)
+solver = SchrodingerSolverTimeDep1D(barrier, -200e-9, 200e-9, num_points=8192)
+
+k0 = np.sqrt(2 * m_electron * 0.8 * e_charge) / hbar     # E = 0.8 eV < V0
+psi0 = gaussian_wavepacket(solver.x, x0=-40e-9, sigma=5e-9, k0=k0)
+t, psi = solver.evolve(t_max=1.5e-13, num_steps=3000, initial_psi=psi0, num_frames=100)
+
+print("transmitted:", solver.probability_in_region(psi[-1], 0.25e-9, solver.x_max))
+print("norm:", solver.norm_check(psi[-1]))                # 1 to ~1e-13, no renormalization
+# solver.plot_evolution(t, psi)
 ```
+
+The transmitted probability agrees, to within 0.5%, with the stationary-state
+transmission `T(E)` averaged over the packet's momentum distribution. That
+`T(E)` is available directly from `transmission_coefficient(...)`.
+
+### Quantum: 2D states in any hard-wall shape
+
+```python
+from physpy.quantum import SchrodingerSolver2D, CircularWell2D
+
+well = CircularWell2D(R=1e-9)                     # not separable in x, y
+s = SchrodingerSolver2D(well, (-1.05e-9, 1.05e-9), (-1.05e-9, 1.05e-9),
+                        num_points_x=201, num_points_y=201, num_states=6)
+E, psi = s.solve()
+print(E / well.spectrum(6))                       # Bessel-zero levels, within 1%
+# s.plot(state_idx=1)
+```
+
+### EM waves: a pulse hitting glass (FDTD)
+
+```python
+import numpy as np
+from physpy.electromagnetism import FDTDSolver1D, gaussian_pulse
+from physpy.constants import c_light
+
+n = 2.0
+sim = FDTDSolver1D(0, 2, 4001, cfl=0.99,
+                   eps_r=lambda x: np.where(x > 1.0, n**2, 1.0))
+width = 30 * sim.dx / c_light
+out = sim.solve(t_max=1.6 / c_light, source_func=gaussian_pulse(6 * width, width),
+                source_pos_idx=1000, probes=[1500, 2600], save_every=50)
+incident = out["probes"][1500].max()            # pulse in air, heading to the glass
+transmitted = out["probes"][2600].max()         # pulse inside the glass
+print(transmitted / incident)                   # Fresnel: 2/(1+n) = 0.667
+# sim.plot(out)
+```
+
+### Optics: anti-reflection coatings and Bragg mirrors
+
+```python
+from physpy.optics import (
+    multilayer_response, quarter_wave_coating, bragg_mirror, brewster_angle,
+    fresnel_coefficients,
+)
+
+n_c, d = quarter_wave_coating(n_substrate=1.5, design_wavelength=550e-9)
+print(multilayer_response([n_c], [d], 550e-9, 1.0, 1.5)["R"])     # 0 (bare glass: 0.04)
+
+layers, thicknesses = bragg_mirror(2.3, 1.38, pairs=8, design_wavelength=1e-6)
+print(multilayer_response(layers, thicknesses, 1e-6, 1.0, 1.52)["R"])   # 0.99926
+
+print(fresnel_coefficients(1.0, 1.5, brewster_angle(1.0, 1.5), "p")["R"])   # 0
+```
+
+More complete scripts are in [`examples/`](examples/).
 
 ## Visualization Gallery
 
 ### Projectile Motion: Effect of Air Resistance
 ![Projectile trajectories with and without drag](docs/projectile_comparison.png)
 
-**Key insight**: Air drag reduces range by 32 m for a baseball launched at 30 m/s, 45°.
-The numerical solver (with drag) matches analytic predictions (no drag) when drag is disabled.
-
 ### Electric Field: Dipole Configuration
 ![Electric dipole field and equipotential lines](docs/electric_dipole_field.png)
-
-**Key insight**: Equipotential lines (gray) show constant potential; field vectors (colored)
-show direction and magnitude. Opposite charges create the characteristic dipole pattern.
 
 ### Circuit Analysis: Voltage Divider Under Load
 ![Voltage divider with varying loads](docs/circuit_analysis.png)
 
-**Key insight**: Adding load resistance changes the output voltage (left). Kirchhoff's current law
-is validated: currents sum to zero at each node (right).
+## Verification
 
-## Verification & Testing Philosophy
+Every solver is tested against something independent of itself:
 
-PhysPy is built on a foundation of **physical rigor**. Every numerical result is validated
-against something independently verifiable:
+| Solver | Validated against |
+|---|---|
+| Circuits (DC/AC) | KCL at every node; Tellegen's theorem (Σ absorbed power = 0); superposition; Thévenin; RC low-pass `H(f)`; RLC resonance, bandwidth and Q; parallel-tank current magnification |
+| Circuits (transient) | RC/RL exponentials; underdamped RLC step response; LC energy conservation and frequency; convergence to the AC phasor solution; measured 2nd-order accuracy |
+| 1D eigenstates | Box, harmonic oscillator, finite well (transcendental roots), Morse, quantum bouncer (Airy zeros), hydrogen (−13.6 eV/n², ⟨r⟩ = 1.5 a₀); measured O(h²)/O(h⁴) convergence; node theorem; parity; Heisenberg saturation; virial theorem |
+| Wavepacket dynamics | Free spreading σ(t) and group velocity (1e-10); coherent and squeezed oscillator states; Ehrenfest's theorem (static and driven); time reversibility; 2nd-order convergence in dt; tunneling vs momentum-averaged T(E) |
+| Scattering | Exact barrier and step formulas (1e-11); T + R = 1; over-barrier and double-barrier resonances |
+| 2D eigenstates | Separable potentials = sums of 1D levels on non-square grids (1e-9); box (O(h⁴)); 2D oscillator degeneracies; circular well (Bessel zeros) |
+| FDTD | Exact propagation at the magic time step; speed c/n; Fresnel r and t; PEC inversion; discrete energy conserved to 1e-12; cavity modes m·c/2L; conductor attenuation; Yee dispersion relation; slab reflection spectrum vs thin-film theory |
+| Optics | Textbook Fresnel formulas; R + T = 1; Brewster; total and frustrated internal reflection; Bragg peak and stop-band width; Airy (Fabry-Pérot) formula; absorbing films |
 
-### ✅ Validation Strategies
-
-1. **Analytic Solutions** — Compare numerical results to hand-derivable formulas from physics textbooks.
-   - Example: Projectile range without drag matches `v₀²·sin(2θ)/g`
-
-2. **Cross-Solver Comparison** — Verify numerical solver matches analytic solver when approximations are disabled.
-   - Example: With `drag_coefficient=0`, ODE solver reproduces textbook parabolic trajectory
-
-3. **Physical Laws** — Check that laws like energy conservation or monotonicity always hold.
-   - Example: Air drag must always reduce range compared to no-drag case, regardless of parameters
-
-4. **Dimensional Consistency** — Verify units propagate correctly through calculations.
-   - Example: Field magnitude must follow `E ∝ q/r²` (Coulomb's law)
-
-### Test Coverage
-
-```
-tests/test_circuits*.py        DC/AC/transient MNA: KCL, Tellegen, superposition,
-                               Thévenin, RC/RL/RLC responses, LC energy, resonance
-tests/test_quantum*.py         box, QHO, finite well, Morse, Airy bouncer, hydrogen;
-                               O(h²)/O(h⁴) convergence; coherent/squeezed states,
-                               Ehrenfest, tunneling vs transfer-matrix T(E); 2D box,
-                               QHO, circular well (Bessel zeros)
-tests/test_waves_em.py         Yee FDTD: exact magic-step propagation, Fresnel r/t,
-                               cavity modes, discrete energy, slab spectrum vs optics
-tests/test_optics.py           Fresnel, Brewster, TIR, AR coating, Bragg mirror, Airy
-tests/test_kinematics.py, tests/test_electrostatics.py, tests/test_nbody.py
-────────────────────────────────────────────────────────────
-                               186 tests — ALL PASSING (~6 s)
-```
-
-Run tests with coverage:
+### Running the tests
 
 ```bash
-pytest tests/ -v
-pytest tests/ --cov=src/physpy --cov-report=term-missing
+pytest                                   # 186 tests, ~6 seconds
+pytest --doctest-modules src/physpy      # docstring examples
+pytest --cov=physpy --cov-report=term-missing
 ```
 
-## Input Units & Conventions
+## Units & Conventions
 
-**All inputs use SI (International System) units:**
+- **SI units everywhere.** Energies are in joules (divide by
+  `physpy.constants.e_charge` to get eV). Angles are in degrees where the
+  argument name says so (`angle_deg`).
+- **Circuits.** Every element connects `from_node → to_node`, and its
+  reported current flows through it in that direction. A
+  `VoltageSource(from=a, to=b)` sets `V(b) − V(a) = voltage`, so a source
+  driving a load reports positive current. `power` is the power *absorbed*,
+  so sources delivering power show negative values. AC phasors use the
+  peak-amplitude convention, and DC and AC sources follow superposition (each
+  is inactive in the other's analysis).
+- **Quantum grids.** In the eigen-solvers, the domain edges are hard walls
+  and `+inf` potential values become hard walls. The time-dependent solver
+  uses a periodic domain, with optional absorbing layers.
+- **Complex refractive index** `n + iκ`, with `κ > 0` meaning absorption.
 
-| Quantity | Unit | Example |
-|----------|------|---------|
-| Velocity | m/s | `v0=30` means 30 m/s |
-| Angle | degrees | `angle_deg=45` |
-| Charge | Coulombs | `q=1e-6` means 1 μC |
-| Resistance | Ohms | `resistance=1000.0` means 1 kΩ |
-| Distance | meters | `x=0.05` means 5 cm |
-| Electric field | N/C | returned values in Newtons/Coulomb |
-
-### Running tests
-
-```bash
-pytest tests/ -v
-pytest tests/ --cov=src/physpy --cov-report=html
-```
-
-## Roadmap
-
-### ✅ Completed
-- [x] **Mechanics**: projectile motion (analytic + numerical, with drag)
-- [x] **Electromagnetism**: static field visualization (point charges, dipoles)
-- [x] **Electromagnetism**: DC circuit solver (Kirchhoff's laws, nodal analysis)
-- [x] **Quantum**: 1D time-independent Schrödinger solver
-  - Particle in a box (infinite square well)
-  - Quantum harmonic oscillator
-  - Finite square well (quantum tunneling)
-  - Custom potentials
-
-- [x] **Quantum**: 1D time-dependent Schrödinger (split-step Fourier, absorbing
-  boundaries, imaginary-time ground states) and 1D scattering (transfer matrix)
-- [x] **Quantum**: 2D eigenstates, including arbitrary hard-wall shapes
-- [x] **Mechanics**: N-body gravitational simulation
-- [x] **Electromagnetism**: AC phasor, frequency-response and transient circuit analysis
-- [x] **Electromagnetism**: 1D Yee FDTD wave propagation in materials
-- [x] **Optics**: Fresnel coefficients and multilayer thin films
-
-### 📋 Planned
-- [ ] **Mechanics**: vectorized N-body with symplectic integrators, Kepler validation
-- [ ] **Thermodynamics**: ideal gas simulations, Maxwell-Boltzmann distribution
-- [ ] **Thermodynamics**: phase diagrams, critical phenomena
-- [ ] **Particle physics**: relativistic kinematics, decay simulations
-
-## Architecture & Design
-
-### Separation of Concerns
-
-PhysPy maintains a clean separation between physics computation and visualization:
-
-- **Physics solvers** (`solve()`, `electric_field()`) return raw NumPy arrays or dicts
-- **Visualization** (`plot()`) is a separate, optional layer
-- This enables headless computation, web integrations, and automated pipelines
-
-### Module Structure
-
-Each domain (mechanics, electromagnetism, quantum) follows the same pattern:
+## Architecture
 
 ```python
 @dataclass
 class PhysicalSystem:
-    """Parameters defining the system."""
-    
-    # Analytic solutions (when available)
-    def some_quantity_analytic(self) -> float:
-        """Ground truth from physics textbooks."""
-        return ...
-    
-    # Numerical solutions
-    def solve(self) -> dict:
-        """ODE/eigenvalue solver results."""
-        return {...}
-    
-    # Visualization (optional)
-    def plot(self, ax=None, show=True):
-        """Matplotlib plotting."""
-        return ax
+    def energy_analytic(self, ...):  # ground truth, where one exists
+    def solve(self) -> data:         # numerical method, returns NumPy data
+    def plot(self, ax=None, show=True):  # optional visualization
 ```
 
-This architecture ensures:
-- ✅ Physics correctness is testable without visualization
-- ✅ New visualization methods don't require physics changes
-- ✅ Results are composable and reusable
+- Computation never depends on matplotlib, which is imported lazily inside
+  `plot()`.
+- Solvers cache their results, so plotting never repeats a computation.
+- Each module docstring states the method, its order of accuracy, and its
+  sign conventions.
+
+## Roadmap
+
+### ✅ Completed
+- [x] **Mechanics**: projectile motion (analytic + numerical, with drag); N-body gravity
+- [x] **Electrostatics**: point charges, dipoles, field and potential maps
+- [x] **Circuits**: MNA engine for DC, AC, frequency response, transient, Thévenin
+- [x] **EM waves**: 1D Yee FDTD in dielectric, magnetic and lossy media
+- [x] **Quantum**: 1D eigenstates (seven exactly solvable potentials), split-step
+  wavepacket dynamics, imaginary-time ground states, transfer-matrix scattering
+- [x] **Quantum**: 2D eigenstates on arbitrary hard-wall domains
+- [x] **Optics**: Fresnel, Brewster, TIR, multilayer thin films
+
+### 📋 Planned
+- [ ] **Mechanics**: vectorized N-body with symplectic integrators; Kepler-orbit validation
+- [ ] **Electrostatics**: vectorized field grids; Laplace/Poisson boundary-value solver
+- [ ] **Thermodynamics**: Ising model (Onsager critical temperature), Maxwell-Boltzmann gas
+- [ ] **Relativity**: Lorentz transformations, relativistic kinematics and decays
+- [ ] **Nonlinear dynamics**: driven pendulum, chaos, Lyapunov exponents
+- [ ] CI (GitHub Actions) and linting
 
 ## Contributing
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on:
-- Code style and testing
-- Physics validation requirements  
-- Adding new modules and domains
-- Documenting and visualizing results
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The one hard rule is that every new solver ships with at least one test
+against an independent, exact result.
 
 ## License
 

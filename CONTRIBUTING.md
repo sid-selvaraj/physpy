@@ -20,7 +20,7 @@ This means your contributions should include:
 1. **Fork and clone** the repository
 2. **Set up a development environment:**
    ```bash
-   git clone https://github.com/yourusername/physpy.git
+   git clone https://github.com/sid-selvaraj/physpy.git
    cd physpy
    pip install -e ".[dev]"
    ```
