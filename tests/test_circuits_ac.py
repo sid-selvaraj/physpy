@@ -71,20 +71,23 @@ def test_ac_inductor_impedance():
 
 
 def test_ac_rlc_series():
-    """Series RLC circuit resonance."""
+    """Series RLC at resonance: current = V/R, in phase, and |V_L| = |V_C| = Q·V."""
+    R, L, C, V0 = 10.0, 1e-3, 1e-6, 10.0
+    f0 = 1 / (2 * np.pi * np.sqrt(L * C))
     circuit = ACCircuit()
     circuit.add_node(0, gnd=True)
-    circuit.add_node(1)
-    circuit.add_node(2)
-
-    f = 1e3
-    source = ACVoltageSource('V1', voltage_amplitude=10.0, frequency=f)
-    circuit.add_ac_voltage_source(source, 0, 1)
-    circuit.add_connection(1, 2, Resistor('R1', resistance=10.0))
-    circuit.add_connection(2, 2, Inductor('L1', inductance=1e-3))  # Self-loop for series
+    circuit.add_ac_voltage_source(ACVoltageSource('V1', voltage_amplitude=V0, frequency=f0), 0, 1)
+    circuit.add_connection(1, 2, Resistor('R1', resistance=R))
+    circuit.add_connection(2, 3, Inductor('L1', inductance=L))
+    circuit.add_connection(3, 0, Capacitor('C1', capacitance=C))
 
     sol = circuit.solve_ac()
-    assert np.isfinite(list(sol['magnitudes_V'].values())[0])
+    I = sol['branch_currents']['R1']
+    assert np.isclose(I, V0 / R, rtol=1e-9)          # purely real: in phase
+    Q = np.sqrt(L / C) / R
+    V_C = sol['node_voltages'][3]
+    assert np.isclose(abs(V_C), Q * V0, rtol=1e-9)
+    assert np.isclose(np.degrees(np.angle(V_C)), -90.0, atol=1e-6)
 
 
 def test_ac_phase_shift():
