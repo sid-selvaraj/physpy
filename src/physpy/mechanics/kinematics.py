@@ -58,7 +58,7 @@ class Projectile:
     Examples
     --------
     >>> p = Projectile(v0=20, angle_deg=45)
-    >>> round(p.range_analytic(), 2)
+    >>> round(float(p.range_analytic()), 2)
     40.77
     """
 

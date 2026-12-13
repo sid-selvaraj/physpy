@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests: 40 passing](https://img.shields.io/badge/Tests-40%20passing-brightgreen.svg)](#running-tests)
+[![Tests: 186 passing](https://img.shields.io/badge/Tests-186%20passing-brightgreen.svg)](#running-tests)
 [![Coverage: >90%](https://img.shields.io/badge/Coverage-%3E90%25-brightgreen.svg)](#running-tests)
 
 **An open-source Python toolkit for computational physics.**
@@ -12,9 +12,10 @@ It builds on NumPy and SciPy to provide physics-specific tools across mechanics,
 electromagnetism, quantum mechanics, and more — with **every numerical result
 validated against a known analytic solution** wherever one exists.
 
-> 🚀 **Status: active development.** Mechanics (projectile motion) and 
-> Electromagnetism (statics & circuits) are fully implemented and tested.
-> Quantum mechanics coming next — see [Roadmap](#roadmap).
+> 🚀 **Status: active development.** Mechanics, electromagnetism (statics,
+> DC/AC/transient circuits, FDTD waves), quantum mechanics (1D/2D eigenstates,
+> wavepacket dynamics, scattering) and thin-film optics are implemented and
+> validated against exact results. The full suite runs in about 6 seconds.
 
 ## Why PhysPy?
 
@@ -154,12 +155,18 @@ against something independently verifiable:
 ### Test Coverage
 
 ```
-tests/test_kinematics.py         ✅ 5 tests  — projectile motion validated
-tests/test_electrostatics.py     ✅ 10 tests — Coulomb's law, superposition
-tests/test_circuits.py           ✅ 10 tests — Kirchhoff's laws, Ohm's law
-tests/test_quantum.py            ✅ 15 tests — particle-in-box, QHO, tunneling
+tests/test_circuits*.py        DC/AC/transient MNA: KCL, Tellegen, superposition,
+                               Thévenin, RC/RL/RLC responses, LC energy, resonance
+tests/test_quantum*.py         box, QHO, finite well, Morse, Airy bouncer, hydrogen;
+                               O(h²)/O(h⁴) convergence; coherent/squeezed states,
+                               Ehrenfest, tunneling vs transfer-matrix T(E); 2D box,
+                               QHO, circular well (Bessel zeros)
+tests/test_waves_em.py         Yee FDTD: exact magic-step propagation, Fresnel r/t,
+                               cavity modes, discrete energy, slab spectrum vs optics
+tests/test_optics.py           Fresnel, Brewster, TIR, AR coating, Bragg mirror, Airy
+tests/test_kinematics.py, tests/test_electrostatics.py, tests/test_nbody.py
 ────────────────────────────────────────────────────────────
-                                 ✅ 40 tests — ALL PASSING
+                               186 tests — ALL PASSING (~6 s)
 ```
 
 Run tests with coverage:
@@ -201,12 +208,16 @@ pytest tests/ --cov=src/physpy --cov-report=html
   - Finite square well (quantum tunneling)
   - Custom potentials
 
+- [x] **Quantum**: 1D time-dependent Schrödinger (split-step Fourier, absorbing
+  boundaries, imaginary-time ground states) and 1D scattering (transfer matrix)
+- [x] **Quantum**: 2D eigenstates, including arbitrary hard-wall shapes
+- [x] **Mechanics**: N-body gravitational simulation
+- [x] **Electromagnetism**: AC phasor, frequency-response and transient circuit analysis
+- [x] **Electromagnetism**: 1D Yee FDTD wave propagation in materials
+- [x] **Optics**: Fresnel coefficients and multilayer thin films
+
 ### 📋 Planned
-- [ ] **Quantum**: 1D time-dependent Schrödinger (wavepacket evolution)
-- [ ] **Quantum**: 2D systems and separation of variables
-- [ ] **Mechanics**: N-body gravitational simulation (orbits, collisions)
-- [ ] **Electromagnetism**: AC circuit analysis (frequency-dependent impedance)
-- [ ] **Electromagnetism**: electromagnetic wave propagation (Maxwell equations)
+- [ ] **Mechanics**: vectorized N-body with symplectic integrators, Kepler validation
 - [ ] **Thermodynamics**: ideal gas simulations, Maxwell-Boltzmann distribution
 - [ ] **Thermodynamics**: phase diagrams, critical phenomena
 - [ ] **Particle physics**: relativistic kinematics, decay simulations
