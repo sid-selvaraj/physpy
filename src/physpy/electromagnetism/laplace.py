@@ -24,7 +24,7 @@ nodes of a conductor gives its charge per unit length (the problem is
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Union
+from collections.abc import Callable
 
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -32,7 +32,7 @@ from scipy.sparse.linalg import spsolve
 
 from physpy.constants import epsilon_0
 
-Field2D = Union[float, np.ndarray, Callable[[np.ndarray, np.ndarray], np.ndarray]]
+Field2D = float | np.ndarray | Callable[[np.ndarray, np.ndarray], np.ndarray]
 
 _SIDES = ("left", "right", "bottom", "top")
 

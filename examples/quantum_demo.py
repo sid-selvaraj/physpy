@@ -12,7 +12,7 @@ from physpy.quantum.schrodinger_1d import (
     SchrodingerSolver1D, ParticleInABox, QuantumHarmonicOscillator,
     FiniteSquareWell
 )
-from physpy.constants import hbar, m_electron
+from physpy.constants import hbar
 import numpy as np
 
 print("=" * 70)
@@ -34,7 +34,7 @@ solver_box = SchrodingerSolver1D(
 )
 
 print(f"Box length: {L*1e9:.1f} nm")
-print(f"Particle mass: electron")
+print("Particle mass: electron")
 print("\nEnergy Levels:")
 print("  n | Numeric (J)      | Analytic (J)      | Error (%)")
 print("-" * 60)

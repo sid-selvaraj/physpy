@@ -29,13 +29,13 @@ Boundaries
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Sequence, Union
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
 from physpy.constants import c_light, epsilon_0, mu_0
 
-Profile = Union[float, np.ndarray, Callable[[np.ndarray], np.ndarray]]
+Profile = float | np.ndarray | Callable[[np.ndarray], np.ndarray]
 
 
 def _profile(value: Profile, x: np.ndarray) -> np.ndarray:

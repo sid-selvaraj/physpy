@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from physpy.constants import e_charge, hbar, m_electron, m_proton
+from physpy.constants import e_charge, hbar, m_proton
 from physpy.quantum.schrodinger_1d import (
     CoulombRadial,
     CustomPotential,

@@ -4,11 +4,10 @@ Validates circuit solver against known circuit laws and
 standard circuit problems (voltage dividers, meshes, etc.).
 """
 
-import pytest
 import numpy as np
 
 from physpy.electromagnetism.circuits import (
-    Resistor, VoltageSource, CurrentSource, Capacitor, Inductor, Circuit
+    Resistor, VoltageSource, CurrentSource, Circuit
 )
 
 
@@ -173,9 +172,10 @@ def test_current_conservation():
     I_R2 = sol['branch_currents']['R2']
     I_R3 = sol['branch_currents']['R3']
 
-    # At node 1: I_R1 + I_R3 should equal I from voltage source (not solved explicitly, but check KCL at node 2)
     # At node 2: I_R1 should equal I_R2 (current in = current out)
     assert np.isclose(I_R1, I_R2, rtol=1e-6)
+    # At node 1: the source current splits into R1 and R3
+    assert np.isclose(sol['branch_currents']['V1'], I_R1 + I_R3, rtol=1e-12)
 
 
 def test_voltage_divider_with_load():

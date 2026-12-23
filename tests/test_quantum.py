@@ -4,7 +4,6 @@ Validates 1D Schrödinger solver against known analytic solutions
 for particle in a box and quantum harmonic oscillator.
 """
 
-import pytest
 import numpy as np
 
 from physpy.quantum.schrodinger_1d import (

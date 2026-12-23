@@ -43,3 +43,13 @@ packages = ["src/physpy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+extend-exclude = [".venv*"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W6", "B0", "UP0"]
+# Physics notation: I (current) and l (angular momentum) are conventional names.
+ignore = ["E741"]

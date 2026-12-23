@@ -4,7 +4,6 @@ Validates electric field calculations against Coulomb's law and
 dipole field theory.
 """
 
-import pytest
 import numpy as np
 
 from physpy.electromagnetism.statics import PointCharge, ElectricDipole, ElectricField

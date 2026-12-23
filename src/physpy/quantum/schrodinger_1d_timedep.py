@@ -23,7 +23,7 @@ probability that left the domain.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 from scipy.fft import fft, fftfreq, ifft

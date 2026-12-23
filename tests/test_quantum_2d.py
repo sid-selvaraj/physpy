@@ -55,8 +55,6 @@ class TestParticleInBox2D:
 
         # For square box: E_1,1, then degenerate E_2,1 = E_1,2
         # Find first excited level (should be double degenerate)
-        E_ground = energies[0]
-
         # States 1 and 2 should be close (both ~ E_2,1)
         E_ana_21 = box.energy_analytic(2, 1)
 

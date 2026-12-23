@@ -42,7 +42,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import numpy as np
 
@@ -127,7 +127,7 @@ class VoltageSource(CircuitElement):
     """
 
     voltage: float
-    waveform: Optional[Callable[[float], float]] = None
+    waveform: Callable[[float], float] | None = None
 
     def get_admittance(self, frequency: float = 0) -> complex:
         return 0
@@ -144,7 +144,7 @@ class CurrentSource(CircuitElement):
     """
 
     current: float
-    waveform: Optional[Callable[[float], float]] = None
+    waveform: Callable[[float], float] | None = None
 
     def get_admittance(self, frequency: float = 0) -> complex:
         return 0
@@ -423,7 +423,6 @@ class Circuit:
         f = self._infer_frequency() if frequency is None else float(frequency)
         if f <= 0:
             raise ValueError("AC analysis requires frequency > 0; use solve_dc() for DC")
-        w = 2 * np.pi * f
 
         gnd, idx, branches, n = self._layout(lambda e: isinstance(e, _VSOURCES))
         A = np.zeros((n, n), dtype=complex)

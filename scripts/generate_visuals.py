@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from physpy.mechanics.kinematics import Projectile
 from physpy.electromagnetism.statics import PointCharge, ElectricField
+from physpy.electromagnetism.circuits import VoltageSource, Resistor, Circuit
 
 # Set style for better visuals
 plt.style.use('default')
@@ -90,7 +91,6 @@ print("✓ Saved: docs/electric_dipole_field.png")
 plt.close()
 
 # 3. Circuit Analysis: Voltage Divider with Load
-from physpy.electromagnetism.circuits import VoltageSource, Resistor, Circuit
 
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5))
 

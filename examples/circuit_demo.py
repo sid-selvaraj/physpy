@@ -31,7 +31,7 @@ sol1 = circuit1.solve_dc()
 print("\nSolution:")
 print(f"  V(node 1) = {sol1['node_voltages'][1]:.4f} V")
 print(f"  I(R1)     = {sol1['branch_currents']['R1']:.6f} A = {sol1['branch_currents']['R1']*1000:.2f} mA")
-print(f"  Expected: V = 10 V, I = 10 mA (Ohm's Law: I = V/R = 10/1000)")
+print("  Expected: V = 10 V, I = 10 mA (Ohm's Law: I = V/R = 10/1000)")
 
 # ------- Example 2: Voltage Divider -------
 print("\n2. Voltage Divider: V_in = 10V, R1 = 1kΩ, R2 = 1kΩ")
@@ -53,7 +53,7 @@ print(f"  V(node 1) = {sol2['node_voltages'][1]:.4f} V")
 print(f"  V(node 2) = {sol2['node_voltages'][2]:.4f} V")
 print(f"  I(R1)     = {sol2['branch_currents']['R1']:.6f} A = {sol2['branch_currents']['R1']*1000:.2f} mA")
 print(f"  I(R2)     = {sol2['branch_currents']['R2']:.6f} A = {sol2['branch_currents']['R2']*1000:.2f} mA")
-print(f"  Expected: V(node 2) = 5 V (with equal resistors)")
+print("  Expected: V(node 2) = 5 V (with equal resistors)")
 
 # ------- Example 3: Parallel Resistors -------
 print("\n3. Parallel Resistors: V = 10V, R1 = 1kΩ, R2 = 1kΩ")
@@ -74,7 +74,7 @@ print(f"  V(node 1) = {sol3['node_voltages'][1]:.4f} V")
 print(f"  I(R1)     = {sol3['branch_currents']['R1']:.6f} A = {sol3['branch_currents']['R1']*1000:.2f} mA")
 print(f"  I(R2)     = {sol3['branch_currents']['R2']:.6f} A = {sol3['branch_currents']['R2']*1000:.2f} mA")
 print(f"  I(total)  = {sol3['branch_currents']['R1'] + sol3['branch_currents']['R2']:.6f} A")
-print(f"  Expected: I(total) = 20 mA (each resistor: 10 mA)")
+print("  Expected: I(total) = 20 mA (each resistor: 10 mA)")
 
 # ------- Example 4: Current Source -------
 print("\n4. Current Source: I = 5 mA, R = 2kΩ")
@@ -92,7 +92,7 @@ sol4 = circuit4.solve_dc()
 print("\nSolution:")
 print(f"  V(node 1) = {sol4['node_voltages'][1]:.4f} V")
 print(f"  I(source) = {sol4['branch_currents']['I1']:.6f} A = {sol4['branch_currents']['I1']*1000:.2f} mA")
-print(f"  Expected: V = 10 V (Ohm's Law: V = I × R = 0.005 × 2000)")
+print("  Expected: V = 10 V (Ohm's Law: V = I × R = 0.005 × 2000)")
 
 # ------- Example 5: Complex Multi-Node Circuit -------
 print("\n5. Complex Circuit: 3 nodes, mixed components")
@@ -125,7 +125,7 @@ I_R1 = sol5['branch_currents']['R1']
 I_R2 = sol5['branch_currents']['R2']
 print(f"  I(R1) = {I_R1*1000:.3f} mA (node 1 → node 2)")
 print(f"  I(R2) = {I_R2*1000:.3f} mA (node 2 → node 0)")
-print(f"  At node 2: I(R1) should equal I(R2)")
+print("  At node 2: I(R1) should equal I(R2)")
 print(f"  Match: {abs(I_R1 - I_R2) < 1e-8}")
 
 print("\n" + "=" * 70)

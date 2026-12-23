@@ -17,7 +17,7 @@ shape ``(Ny, Nx)``, row index = y, column index = x.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 from scipy.sparse import diags, eye, kron

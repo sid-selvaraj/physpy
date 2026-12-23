@@ -319,12 +319,12 @@ class PhysicalSystem:
   wavepacket dynamics, imaginary-time ground states, transfer-matrix scattering
 - [x] **Quantum**: 2D eigenstates on arbitrary hard-wall domains
 - [x] **Optics**: Fresnel, Brewster, TIR, multilayer thin films
+- [x] CI (GitHub Actions: Python 3.10–3.12, ruff, tests, doctests, examples)
 
 ### 📋 Planned
 - [ ] **Thermodynamics**: Ising model (Onsager critical temperature), Maxwell-Boltzmann gas
 - [ ] **Relativity**: Lorentz transformations, relativistic kinematics and decays
 - [ ] **Nonlinear dynamics**: driven pendulum, chaos, Lyapunov exponents
-- [ ] CI (GitHub Actions) and linting
 
 ## Contributing
 

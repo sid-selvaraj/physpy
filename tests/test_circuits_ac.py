@@ -1,6 +1,5 @@
 """Tests for AC circuit solver."""
 
-import pytest
 import numpy as np
 from physpy.electromagnetism.circuits_ac import ACCircuit, ACVoltageSource, Resistor, Capacitor, Inductor
 
