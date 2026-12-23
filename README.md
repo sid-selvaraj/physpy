@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests: 186 passing](https://img.shields.io/badge/Tests-186%20passing-brightgreen.svg)](#running-the-tests)
+[![Tests: 208 passing](https://img.shields.io/badge/Tests-208%20passing-brightgreen.svg)](#running-the-tests)
 [![Coverage: 86%](https://img.shields.io/badge/Coverage-86%25-green.svg)](#running-the-tests)
 
 **An open-source Python toolkit for computational physics, where every solver is checked against exact physics.**
@@ -40,8 +40,8 @@ pip install -e ".[dev]"
 
 | Domain | Module | Highlights |
 |---|---|---|
-| Mechanics | `physpy.mechanics` | Projectile motion with quadratic drag; N-body gravity |
-| Electrostatics | `physpy.electromagnetism.statics` | Point charges, dipoles, superposed fields and potentials |
+| Mechanics | `physpy.mechanics` | Projectile motion with quadratic drag; N-body gravity with symplectic integrators; Kepler, Lagrange and figure-eight orbits |
+| Electrostatics | `physpy.electromagnetism.statics`, `.laplace` | Point charges and dipoles (vectorized); Laplace/Poisson solver with conductors, dielectrics and capacitance |
 | Circuits | `physpy.electromagnetism.circuits` | MNA engine for **DC**, **AC phasor**, **frequency response** and **transient** analysis; Thévenin equivalents; per-element power |
 | EM waves | `physpy.electromagnetism.waves_em` | 1D Yee FDTD with dielectric, magnetic and lossy materials; Mur, PEC and periodic boundaries |
 | Quantum (1D) | `physpy.quantum` | Eigenstates (O(h⁴) stencil, exact hard walls), wavepacket dynamics (split-step Fourier), imaginary-time ground states, transfer-matrix scattering |
@@ -63,6 +63,38 @@ sol = baseball.solve()
 print(f"Range with drag:    {sol['x'][-1]:.1f} m")
 print(f"Range without drag: {baseball.range_analytic():.1f} m")
 # baseball.plot()
+```
+
+### Mechanics: orbits that stay closed
+
+```python
+from physpy.mechanics import NBodySolver, two_body_orbit, figure_eight
+
+# A Kepler ellipse (e = 0.6), integrated with a 4th-order symplectic method
+s = NBodySolver(two_body_orbit(m1=1e30, m2=1e28, a=1e11, e=0.6))
+sol = s.solve(t_max=2.42e7, num_steps=4000, method="yoshida4")   # ≈ one period
+print(abs(sol["energy"] / sol["energy"][0] - 1).max())          # ~1e-9
+
+# The three-body figure-eight choreography (G = 1 units)
+bodies, period = figure_eight()
+fig8 = NBodySolver(bodies, G=1.0).solve(period, 4000, method="yoshida4")
+print(abs(fig8["positions"][-1] - fig8["positions"][0]).max())   # back to start, ~1e-8
+# s.plot(sol)
+```
+
+### Electrostatics: a coaxial cable's capacitance
+
+```python
+import numpy as np
+from physpy.electromagnetism import LaplaceSolver2D
+from physpy.constants import epsilon_0
+
+s = LaplaceSolver2D((-1, 1), (-1, 1), nx=201, ny=201)
+inner = s.add_conductor(lambda X, Y: np.hypot(X, Y) <= 0.2, potential=1.0)
+s.add_conductor(lambda X, Y: np.hypot(X, Y) >= 0.8, potential=0.0)
+s.solve()
+print(s.capacitance(inner) / (2 * np.pi * epsilon_0 / np.log(4)))   # ≈ 0.985 (staircased circles)
+# s.plot()
 ```
 
 ### Circuits: DC, AC and transient analysis on one netlist
@@ -222,6 +254,8 @@ Every solver is tested against something independent of itself:
 
 | Solver | Validated against |
 |---|---|
+| N-body | Closed Kepler ellipses; Kepler's 2nd and 3rd laws; measured 2nd/4th-order convergence; bounded symplectic energy error; time reversibility; momentum and angular momentum; figure-eight choreography; Lagrange triangle |
+| Laplace/Poisson | Linear and Fourier-mode solutions (O(h²)); manufactured Poisson solution; coaxial capacitance; dielectric series capacitor (D continuous); Gauss's law; energy = ½CV²; maximum principle; superposition |
 | Circuits (DC/AC) | KCL at every node; Tellegen's theorem (Σ absorbed power = 0); superposition; Thévenin; RC low-pass `H(f)`; RLC resonance, bandwidth and Q; parallel-tank current magnification |
 | Circuits (transient) | RC/RL exponentials; underdamped RLC step response; LC energy conservation and frequency; convergence to the AC phasor solution; measured 2nd-order accuracy |
 | 1D eigenstates | Box, harmonic oscillator, finite well (transcendental roots), Morse, quantum bouncer (Airy zeros), hydrogen (−13.6 eV/n², ⟨r⟩ = 1.5 a₀); measured O(h²)/O(h⁴) convergence; node theorem; parity; Heisenberg saturation; virial theorem |
@@ -234,7 +268,7 @@ Every solver is tested against something independent of itself:
 ### Running the tests
 
 ```bash
-pytest                                   # 186 tests, ~6 seconds
+pytest                                   # 208 tests, ~15 seconds
 pytest --doctest-modules src/physpy      # docstring examples
 pytest --cov=physpy --cov-report=term-missing
 ```
@@ -275,8 +309,10 @@ class PhysicalSystem:
 ## Roadmap
 
 ### ✅ Completed
-- [x] **Mechanics**: projectile motion (analytic + numerical, with drag); N-body gravity
-- [x] **Electrostatics**: point charges, dipoles, field and potential maps
+- [x] **Mechanics**: projectile motion (analytic + numerical, with drag)
+- [x] **Mechanics**: vectorized N-body with symplectic integrators and exact-orbit validation
+- [x] **Electrostatics**: point charges, dipoles, vectorized field and potential maps
+- [x] **Electrostatics**: Laplace/Poisson boundary-value solver (conductors, dielectrics, capacitance)
 - [x] **Circuits**: MNA engine for DC, AC, frequency response, transient, Thévenin
 - [x] **EM waves**: 1D Yee FDTD in dielectric, magnetic and lossy media
 - [x] **Quantum**: 1D eigenstates (seven exactly solvable potentials), split-step
@@ -285,8 +321,6 @@ class PhysicalSystem:
 - [x] **Optics**: Fresnel, Brewster, TIR, multilayer thin films
 
 ### 📋 Planned
-- [ ] **Mechanics**: vectorized N-body with symplectic integrators; Kepler-orbit validation
-- [ ] **Electrostatics**: vectorized field grids; Laplace/Poisson boundary-value solver
 - [ ] **Thermodynamics**: Ising model (Onsager critical temperature), Maxwell-Boltzmann gas
 - [ ] **Relativity**: Lorentz transformations, relativistic kinematics and decays
 - [ ] **Nonlinear dynamics**: driven pendulum, chaos, Lyapunov exponents

@@ -7,16 +7,24 @@ Implements:
 - PointCharge: isolated point charge electric field
 - ElectricDipole: two equal and opposite charges
 - ElectricField: superposition of multiple charges/dipoles
+
+Charges sit in the z = 0 plane and produce full 3D Coulomb fields
+(``E ∝ q/r²``); fields are evaluated in that plane. All ``electric_field``
+and ``potential`` methods accept scalars or NumPy arrays (vectorized). At a
+charge's own position the field is defined as 0 and the potential as ±inf.
+
+For boundary-value problems (conductors held at fixed potentials,
+dielectrics, charge distributions) see :mod:`physpy.electromagnetism.laplace`.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable
-
 import numpy as np
 
 from physpy.constants import epsilon_0
+
+K_COULOMB = 1 / (4 * np.pi * epsilon_0)   # Coulomb constant, N m²/C²
 
 
 @dataclass
@@ -38,39 +46,31 @@ class PointCharge:
     x: float = 0.0
     y: float = 0.0
 
-    def electric_field(self, x: float, y: float) -> tuple[float, float]:
+    def electric_field(self, x, y):
         """
-        Electric field at point (x, y) due to this charge.
+        Electric field (N/C) at ``(x, y)`` due to this charge.
 
-        Returns
-        -------
-        Ex, Ey : electric field components, N/C
+        Returns ``(Ex, Ey)``: floats for scalar input, arrays otherwise.
         """
-        dx = x - self.x
-        dy = y - self.y
+        dx = np.asarray(x, dtype=float) - self.x
+        dy = np.asarray(y, dtype=float) - self.y
         r2 = dx**2 + dy**2
-
-        if r2 < 1e-12:
-            return 0.0, 0.0
-
-        r = np.sqrt(r2)
-        k = 1 / (4 * np.pi * epsilon_0)
-        magnitude = k * self.q / r2
-        Ex = magnitude * dx / r
-        Ey = magnitude * dy / r
+        at_charge = r2 == 0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            factor = np.where(at_charge, 0.0, K_COULOMB * self.q / r2**1.5)
+        Ex, Ey = factor * dx, factor * dy
+        if Ex.ndim == 0:
+            return float(Ex), float(Ey)
         return Ex, Ey
 
-    def potential(self, x: float, y: float) -> float:
-        """Electric potential at point (x, y), in Volts."""
-        dx = x - self.x
-        dy = y - self.y
-        r = np.sqrt(dx**2 + dy**2)
-
-        if r < 1e-12:
-            return float('inf') if self.q > 0 else float('-inf')
-
-        k = 1 / (4 * np.pi * epsilon_0)
-        return k * self.q / r
+    def potential(self, x, y):
+        """Electric potential (V) at ``(x, y)``; ±inf at the charge itself."""
+        dx = np.asarray(x, dtype=float) - self.x
+        dy = np.asarray(y, dtype=float) - self.y
+        r = np.hypot(dx, dy)
+        with np.errstate(divide="ignore"):
+            V = np.where(r == 0, np.copysign(np.inf, self.q), K_COULOMB * self.q / r)
+        return float(V) if V.ndim == 0 else V
 
 
 @dataclass
@@ -108,13 +108,13 @@ class ElectricDipole:
         d = np.sqrt((self.x_pos - self.x_neg)**2 + (self.y_pos - self.y_neg)**2)
         return self.q * d
 
-    def electric_field(self, x: float, y: float) -> tuple[float, float]:
+    def electric_field(self, x, y):
         """Electric field from superposition of both charges."""
         Ex_pos, Ey_pos = self._pos.electric_field(x, y)
         Ex_neg, Ey_neg = self._neg.electric_field(x, y)
         return Ex_pos + Ex_neg, Ey_pos + Ey_neg
 
-    def potential(self, x: float, y: float) -> float:
+    def potential(self, x, y):
         """Electric potential from superposition of both charges."""
         return self._pos.potential(x, y) + self._neg.potential(x, y)
 
@@ -144,7 +144,7 @@ class ElectricField:
     charges: list[PointCharge] = field(default_factory=list)
     dipoles: list[ElectricDipole] = field(default_factory=list)
 
-    def electric_field(self, x: float, y: float) -> tuple[float, float]:
+    def electric_field(self, x, y):
         """Total electric field at (x, y) from all charges and dipoles."""
         Ex, Ey = 0.0, 0.0
         for charge in self.charges:
@@ -157,7 +157,7 @@ class ElectricField:
             Ey += dEy
         return Ex, Ey
 
-    def potential(self, x: float, y: float) -> float:
+    def potential(self, x, y):
         """Total electric potential at (x, y)."""
         V = 0.0
         for charge in self.charges:
@@ -182,14 +182,9 @@ class ElectricField:
         x = np.linspace(x_range[0], x_range[1], resolution)
         y = np.linspace(y_range[0], y_range[1], resolution)
         X, Y = np.meshgrid(x, y)
-
-        Ex = np.zeros_like(X)
-        Ey = np.zeros_like(Y)
-
-        for i in range(resolution):
-            for j in range(resolution):
-                Ex[i, j], Ey[i, j] = self.electric_field(X[i, j], Y[i, j])
-
+        Ex, Ey = self.electric_field(X, Y)
+        Ex = np.broadcast_to(Ex, X.shape).astype(float)
+        Ey = np.broadcast_to(Ey, X.shape).astype(float)
         return X, Y, Ex, Ey
 
     def potential_grid(
@@ -209,11 +204,7 @@ class ElectricField:
         y = np.linspace(y_range[0], y_range[1], resolution)
         X, Y = np.meshgrid(x, y)
 
-        V = np.zeros_like(X)
-        for i in range(resolution):
-            for j in range(resolution):
-                V[i, j] = self.potential(X[i, j], Y[i, j])
-
+        V = np.broadcast_to(self.potential(X, Y), X.shape).astype(float)
         return X, Y, V
 
     def plot(self, ax=None, show: bool = True, field_arrows: bool = True, potential_contours: bool = True):
@@ -241,8 +232,10 @@ class ElectricField:
 
         if potential_contours:
             X, Y, V = self.potential_grid(x_range, y_range, resolution=80)
-            levels = np.linspace(-1e5, 1e5, 20)
-            cs = ax.contour(X, Y, V, levels=levels, colors='gray', alpha=0.5, linewidths=0.5)
+            finite = np.abs(V[np.isfinite(V)])
+            vmax = np.percentile(finite, 95) if finite.size else 1.0
+            levels = np.linspace(-vmax, vmax, 21) if np.any(V < 0) else np.linspace(0, vmax, 21)[1:]
+            ax.contour(X, Y, V, levels=levels, colors='gray', alpha=0.5, linewidths=0.5)
 
         if field_arrows:
             X, Y, Ex, Ey = self.field_grid(x_range, y_range, resolution=15)

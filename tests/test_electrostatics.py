@@ -143,3 +143,34 @@ def test_potential_grid_shape():
     assert X.shape == (25, 25)
     assert Y.shape == (25, 25)
     assert V.shape == (25, 25)
+
+
+def test_vectorized_matches_scalar():
+    field = ElectricField(charges=[PointCharge(1e-9, 0.01, -0.02), PointCharge(-3e-9, -0.03, 0.0)])
+    xs = np.array([0.05, -0.07, 0.0])
+    ys = np.array([0.02, 0.01, 0.09])
+    Ex, Ey = field.electric_field(xs, ys)
+    V = field.potential(xs, ys)
+    for i in range(3):
+        ex, ey = field.electric_field(float(xs[i]), float(ys[i]))
+        assert np.isclose(Ex[i], ex) and np.isclose(Ey[i], ey)
+        assert np.isclose(V[i], field.potential(float(xs[i]), float(ys[i])))
+
+
+def test_field_at_charge_is_zero_and_potential_infinite():
+    q = PointCharge(q=-1e-9, x=0.0, y=0.0)
+    assert q.electric_field(0.0, 0.0) == (0.0, 0.0)
+    assert q.potential(0.0, 0.0) == -np.inf
+    Ex, Ey = q.electric_field(np.array([0.0, 1.0]), np.array([0.0, 0.0]))
+    assert Ex[0] == 0.0 and Ex[1] < 0
+
+
+def test_radial_field_inverse_square_on_circles():
+    """Coulomb's law on circles around the charge: the radial field obeys r²E_r = kq."""
+    q = PointCharge(q=2e-9, x=0.01, y=-0.01)
+    for r in (0.05, 0.1, 0.2):
+        th = np.linspace(0, 2 * np.pi, 400, endpoint=False)
+        X, Y = 0.01 + r * np.cos(th), -0.01 + r * np.sin(th)
+        Ex, Ey = q.electric_field(X, Y)
+        En = Ex * np.cos(th) + Ey * np.sin(th)
+        assert np.allclose(En * r**2, 2e-9 / (4 * np.pi * 8.8541878128e-12), rtol=1e-6)
