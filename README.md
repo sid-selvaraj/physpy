@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests: 208 passing](https://img.shields.io/badge/Tests-208%20passing-brightgreen.svg)](#running-the-tests)
+[![Tests: 235 passing](https://img.shields.io/badge/Tests-235%20passing-brightgreen.svg)](#running-the-tests)
 [![Coverage: 86%](https://img.shields.io/badge/Coverage-86%25-green.svg)](#running-the-tests)
 
 **An open-source Python toolkit for computational physics, where every solver is checked against exact physics.**
@@ -47,6 +47,7 @@ pip install -e ".[dev]"
 | Quantum (1D) | `physpy.quantum` | Eigenstates (O(h⁴) stencil, exact hard walls), wavepacket dynamics (split-step Fourier), imaginary-time ground states, transfer-matrix scattering |
 | Quantum (2D) | `physpy.quantum.schrodinger_2d` | Eigenstates on rectangles or arbitrary hard-wall shapes |
 | Optics | `physpy.optics` | Fresnel coefficients, Brewster and critical angles, multilayer thin films (AR coatings, Bragg mirrors, Fabry-Pérot) |
+| Nonlinear dynamics | `physpy.dynamics` | Driven damped pendulum, Lorenz system, logistic map; full Lyapunov spectra (QR method with analytic Jacobians); Poincaré sections, bifurcation data, Kaplan-Yorke dimension |
 
 All inputs and outputs use **SI units**.
 
@@ -218,6 +219,30 @@ print(transmitted / incident)                   # Fresnel: 2/(1+n) = 0.667
 # sim.plot(out)
 ```
 
+### Nonlinear dynamics: chaos and Lyapunov exponents
+
+```python
+import numpy as np
+from physpy.dynamics import (
+    DrivenPendulum, Lorenz, lyapunov_spectrum, kaplan_yorke_dimension,
+    logistic, logistic_derivative, map_lyapunov,
+)
+
+# Exact large-amplitude pendulum period via the complete elliptic integral K
+p = DrivenPendulum(omega0_sq=1.0)
+print(p.period(2.5) / (2 * np.pi))                    # 1.643 (small-angle theory says 1)
+
+# Lorenz attractor: full Lyapunov spectrum
+lorenz = Lorenz()
+lam = lyapunov_spectrum(lorenz, [1, 1, 1], t_max=400, t_transient=50)
+print(lam)                                            # [ 0.918  -0.  -14.584]  (literature: 0.906, 0, -14.572)
+print(lam.sum(), lorenz.divergence)                   # -13.66666666 -13.66666667  (exact: -(sigma+1+beta))
+print(kaplan_yorke_dimension(lam))                    # 2.063
+
+# Logistic map at r = 4: the exponent is exactly ln 2
+print(map_lyapunov(logistic(4.0), logistic_derivative(4.0), 0.3123, n=200_000))   # 0.693147 (ln 2 = 0.693147)
+```
+
 ### Optics: anti-reflection coatings and Bragg mirrors
 
 ```python
@@ -263,12 +288,13 @@ Every solver is tested against something independent of itself:
 | Scattering | Exact barrier and step formulas (1e-11); T + R = 1; over-barrier and double-barrier resonances |
 | 2D eigenstates | Separable potentials = sums of 1D levels on non-square grids (1e-9); box (O(h⁴)); 2D oscillator degeneracies; circular well (Bessel zeros) |
 | FDTD | Exact propagation at the magic time step; speed c/n; Fresnel r and t; PEC inversion; discrete energy conserved to 1e-12; cavity modes m·c/2L; conductor attenuation; Yee dispersion relation; slab reflection spectrum vs thin-film theory |
+| Nonlinear dynamics | Exact pendulum period (elliptic K) against integration; energy conservation; damped-envelope rate γ/2; Jacobians against finite differences; Lorenz exponents (0.906, 0, −14.572); exponent sum = trace of the Jacobian; exponents = eigenvalues at a stable fixed point; Kaplan-Yorke dimension 2.062; logistic exponent ln 2 at r = 4; period doubling and the Feigenbaum ratio δ ≈ 4.67 |
 | Optics | Textbook Fresnel formulas; R + T = 1; Brewster; total and frustrated internal reflection; Bragg peak and stop-band width; Airy (Fabry-Pérot) formula; absorbing films |
 
 ### Running the tests
 
 ```bash
-pytest                                   # 208 tests, ~15 seconds
+pytest                                   # 235 tests, ~15 seconds
 pytest --doctest-modules src/physpy      # docstring examples
 pytest --cov=physpy --cov-report=term-missing
 ```
@@ -319,12 +345,12 @@ class PhysicalSystem:
   wavepacket dynamics, imaginary-time ground states, transfer-matrix scattering
 - [x] **Quantum**: 2D eigenstates on arbitrary hard-wall domains
 - [x] **Optics**: Fresnel, Brewster, TIR, multilayer thin films
+- [x] **Nonlinear dynamics**: driven pendulum, Lorenz, logistic map, Lyapunov spectra
 - [x] CI (GitHub Actions: Python 3.10–3.12, ruff, tests, doctests, examples)
 
 ### 📋 Planned
 - [ ] **Thermodynamics**: Ising model (Onsager critical temperature), Maxwell-Boltzmann gas
 - [ ] **Relativity**: Lorentz transformations, relativistic kinematics and decays
-- [ ] **Nonlinear dynamics**: driven pendulum, chaos, Lyapunov exponents
 
 ## Contributing
 
