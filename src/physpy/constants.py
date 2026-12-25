@@ -15,6 +15,8 @@ Wrapping them here does two things:
    needing to import ``scipy.constants`` directly.
 """
 
+from math import pi
+
 try:
     from scipy import constants as _c  # type: ignore[import]
 except ImportError as exc:
@@ -40,3 +42,14 @@ m_neutron = _c.m_n
 
 # --- Convenience / Earth-surface constants ---
 g_earth = 9.80665  # standard gravity, m/s^2 (exact by international definition)
+
+# --- Derived constants (computed from the fundamental ones above, SI units) ---
+eV = e_charge                                                # one electron-volt, in joules
+alpha_fine = e_charge**2 / (4 * pi * epsilon_0 * hbar * c_light)   # fine-structure constant
+a_bohr = 4 * pi * epsilon_0 * hbar**2 / (m_electron * e_charge**2)  # Bohr radius, m
+rydberg_energy = m_electron * e_charge**4 / (2 * (4 * pi * epsilon_0 * hbar) ** 2)  # J (13.606 eV)
+compton_wavelength = h_planck / (m_electron * c_light)        # electron Compton wavelength, m
+sigma_stefan_boltzmann = (
+    2 * pi**5 * k_boltzmann**4 / (15 * h_planck**3 * c_light**2)
+)                                                            # W m^-2 K^-4
+impedance_free_space = mu_0 * c_light                        # Z0 ~ 376.73 ohm

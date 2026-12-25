@@ -47,6 +47,7 @@ class RectangularBarrier(Potential):
         return f"Rectangular barrier (V0={self.V0:.2e} J, a={self.width:.2e} m)"
 
     def transmission_analytic(self, E, mass: float = m_electron):
+        """Exact textbook transmission ``T(E)``, including E < V0 (tunneling), E = V0 and E > V0."""
         E = np.asarray(E, dtype=float)
         V0, a = self.V0, self.width
         q = np.sqrt(2 * mass * (E - V0).astype(complex)) / hbar  # imaginary below barrier
@@ -71,6 +72,7 @@ class StepPotential(Potential):
         return f"Step (V0={self.V0:.2e} J)"
 
     def transmission_analytic(self, E, mass: float = m_electron):
+        """Exact step transmission ``4 k1 k2 / (k1 + k2)^2`` for E > V0, and 0 below the step."""
         E = np.asarray(E, dtype=float)
         k1 = np.sqrt(2 * mass * E) / hbar
         k2 = np.sqrt(2 * mass * np.clip(E - self.V0, 0, None)) / hbar

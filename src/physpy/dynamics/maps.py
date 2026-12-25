@@ -13,6 +13,7 @@ def logistic(r: float) -> Callable[[np.ndarray], np.ndarray]:
 
 
 def logistic_derivative(r: float) -> Callable[[np.ndarray], np.ndarray]:
+    """Derivative ``r (1 - 2x)`` of the logistic map, for :func:`map_lyapunov`."""
     return lambda x: r * (1.0 - 2.0 * x)
 
 

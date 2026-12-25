@@ -49,13 +49,16 @@ class ACCircuit(Circuit):
 
     @property
     def ac_voltage_sources(self) -> list[ACVoltageSource]:
+        """All :class:`ACVoltageSource` elements, in insertion order."""
         return [c.element for c in self.connections if isinstance(c.element, ACVoltageSource)]
 
     @property
     def ac_current_sources(self) -> list[ACCurrentSource]:
+        """All :class:`ACCurrentSource` elements, in insertion order."""
         return [c.element for c in self.connections if isinstance(c.element, ACCurrentSource)]
 
     def add_connection(self, from_node, to_node, element):
+        """Add an element and remember the frequency of any AC source as the default."""
         element = super().add_connection(from_node, to_node, element)
         if isinstance(element, (ACVoltageSource, ACCurrentSource)):
             self.frequency = element.frequency
@@ -72,6 +75,7 @@ class ACCircuit(Circuit):
         return self.add_connection(from_node, to_node, source)
 
     def solve_ac(self, frequency: float | None = None) -> dict:
+        """Phasor solution; ``frequency`` defaults to the one remembered from the AC sources."""
         if frequency is None and self.frequency > 0:
             frequency = self.frequency
         return super().solve_ac(frequency)

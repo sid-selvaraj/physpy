@@ -81,6 +81,7 @@ class ParticleInABox(Potential):
         return f"Particle in a Box (L={self.L} m)"
 
     def energy_analytic(self, n: int, mass: float = m_electron) -> float:
+        """Exact level ``n^2 pi^2 hbar^2 / (2 m L^2)``; ``n`` starts at 1."""
         if n < 1:
             raise ValueError("Box quantum number n starts at 1")
         return (n**2 * np.pi**2 * hbar**2) / (2 * mass * self.L**2)
@@ -100,6 +101,9 @@ class QuantumHarmonicOscillator(Potential):
         return f"Quantum Harmonic Oscillator (ω={self.omega:.2e} rad/s)"
 
     def energy_analytic(self, n: int, mass: float = m_electron) -> float:
+        """Exact level ``hbar omega (n + 1/2)``; ``n`` starts at 0."""
+        if n < 0:
+            raise ValueError("Oscillator quantum number n starts at 0")
         return hbar * self.omega * (n + 0.5)
 
     def length_scale(self) -> float:
@@ -127,6 +131,7 @@ class FiniteSquareWell(Potential):
         return f"Finite Square Well (L={self.L} m, V0={self.V0:.2e} J)"
 
     def z0(self, mass: float = m_electron) -> float:
+        """Dimensionless well strength ``(L/2) sqrt(2 m V0) / hbar``; there are ``ceil(2 z0 / pi)`` bound states."""
         return (self.L / 2) * np.sqrt(2 * mass * self.V0) / hbar
 
     def bound_state_energies(self, mass: float = m_electron) -> np.ndarray:
@@ -154,9 +159,11 @@ class FiniteSquareWell(Potential):
         return hbar**2 * z**2 / (2 * mass * a**2)
 
     def num_bound_states(self, mass: float = m_electron) -> int:
+        """Number of bound states, ``ceil(2 z0 / pi)`` (always at least one)."""
         return int(np.ceil(2 * self.z0(mass) / np.pi))
 
     def energy_analytic(self, n: int, mass: float = m_electron) -> float:
+        """Exact bound-state energy for ``n = 1, 2, ...`` (ground state is 1); NaN if there is no such state."""
         E = self.bound_state_energies(mass)
         return E[n - 1] if 1 <= n <= len(E) else np.nan
 
@@ -178,13 +185,18 @@ class MorsePotential(Potential):
         return f"Morse (De={self.De:.2e} J, a={self.a:.2e} 1/m)"
 
     def omega0(self, mass: float = m_electron) -> float:
+        """Small-oscillation angular frequency ``a sqrt(2 De / m)``."""
         return self.a * np.sqrt(2 * self.De / mass)
 
     def num_bound_states(self, mass: float = m_electron) -> int:
+        """Number of bound levels, ``floor(lambda - 1/2) + 1`` with ``lambda = sqrt(2 m De) / (a hbar)``."""
         lam = np.sqrt(2 * mass * self.De) / (self.a * hbar)
         return int(np.floor(lam - 0.5)) + 1
 
     def energy_analytic(self, n: int, mass: float = m_electron) -> float:
+        """Exact level ``hw(n + 1/2) - [hw(n + 1/2)]^2 / (4 De)`` relative to the well bottom; ``n`` starts at 0, NaN beyond the last bound level."""
+        if n < 0:
+            raise ValueError("Morse quantum number n starts at 0")
         if n >= self.num_bound_states(mass):
             return np.nan
         hw = hbar * self.omega0(mass)
@@ -211,6 +223,9 @@ class LinearPotential(Potential):
         return f"Linear potential (F={self.force:.2e} N)"
 
     def energy_analytic(self, n: int, mass: float = m_electron) -> float:
+        """Exact level ``-a_n (F^2 hbar^2 / 2m)^(1/3)`` from the n-th Airy zero; ``n`` starts at 1."""
+        if n < 1:
+            raise ValueError("Airy level index n starts at 1")
         a_n = ai_zeros(n)[0][-1]
         return -a_n * (self.force**2 * hbar**2 / (2 * mass)) ** (1 / 3)
 
@@ -239,6 +254,9 @@ class CoulombRadial(Potential):
         return f"Coulomb radial (Z={self.Z}, l={self.l})"
 
     def energy_analytic(self, k: int, mass: float | None = None) -> float:
+        """Exact hydrogenic energy ``-Z^2 Ry / n^2`` with principal quantum number ``n = k + l``; the radial index ``k`` starts at 1."""
+        if k < 1:
+            raise ValueError("Radial index k starts at 1 (n = k + l)")
         mass = self.mass if mass is None else mass
         rydberg = mass * e_charge**4 / (2 * (4 * np.pi * epsilon_0 * hbar) ** 2)
         n = k + self.l
@@ -418,6 +436,7 @@ class SchrodingerSolver1D:
         return self.potential.energy_analytic(n, mass=self.mass)
 
     def probability_density(self, wavefunction: np.ndarray) -> np.ndarray:
+        """``|psi|^2`` on the grid."""
         return np.abs(wavefunction) ** 2
 
     def expectation(self, values: np.ndarray, wavefunction: np.ndarray) -> float:
@@ -425,6 +444,7 @@ class SchrodingerSolver1D:
         return float(np.sum(np.abs(wavefunction) ** 2 * values) * self.dx)
 
     def position_uncertainty(self, wavefunction: np.ndarray) -> float:
+        """Standard deviation of position, in metres, for a grid wavefunction."""
         mx = self.expectation(self.x, wavefunction)
         return float(np.sqrt(max(self.expectation(self.x**2, wavefunction) - mx**2, 0.0)))
 

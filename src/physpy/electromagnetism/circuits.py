@@ -191,10 +191,12 @@ class ACCurrentSource(CircuitElement):
 
     @property
     def omega(self) -> float:
+        """Angular frequency in rad/s."""
         return 2 * np.pi * self.frequency
 
     @property
     def phasor(self) -> complex:
+        """Complex peak-amplitude phasor ``I e^{j phi}``."""
         return self.current_amplitude * np.exp(1j * np.radians(self.phase_deg))
 
     def value_at(self, t: float) -> float:
@@ -263,10 +265,12 @@ class Circuit:
 
     @property
     def voltage_sources(self) -> list[tuple[int, int, CircuitElement]]:
+        """``(from_node, to_node, element)`` for every independent DC voltage source."""
         return [(c.from_node, c.to_node, c.element) for c in self.connections
                 if isinstance(c.element, _VSOURCES)]
 
     def element(self, name: str) -> CircuitElement:
+        """Return the element named ``name``; raise ``KeyError`` if there is none."""
         for c in self.connections:
             if c.element.name == name:
                 return c.element

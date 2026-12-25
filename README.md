@@ -2,8 +2,8 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests: 235 passing](https://img.shields.io/badge/Tests-235%20passing-brightgreen.svg)](#running-the-tests)
-[![Coverage: 86%](https://img.shields.io/badge/Coverage-86%25-green.svg)](#running-the-tests)
+[![Tests: 374 passing](https://img.shields.io/badge/Tests-374%20passing-brightgreen.svg)](#running-the-tests)
+[![Coverage: 99%](https://img.shields.io/badge/Coverage-99%25-green.svg)](#running-the-tests)
 
 **An open-source Python toolkit for computational physics, where every solver is checked against exact physics.**
 
@@ -40,7 +40,7 @@ pip install -e ".[dev]"
 
 | Domain | Module | Highlights |
 |---|---|---|
-| Mechanics | `physpy.mechanics` | Projectile motion with quadratic drag; N-body gravity with symplectic integrators; Kepler, Lagrange and figure-eight orbits |
+| Mechanics | `physpy.mechanics` | Projectile motion with quadratic drag and launch height (exact drag solutions as checks); N-body gravity with symplectic integrators; Kepler, Lagrange and figure-eight orbits |
 | Electrostatics | `physpy.electromagnetism.statics`, `.laplace` | Point charges and dipoles (vectorized); Laplace/Poisson solver with conductors, dielectrics and capacitance |
 | Circuits | `physpy.electromagnetism.circuits` | MNA engine for **DC**, **AC phasor**, **frequency response** and **transient** analysis; Thévenin equivalents; per-element power |
 | EM waves | `physpy.electromagnetism.waves_em` | 1D Yee FDTD with dielectric, magnetic and lossy materials; Mur, PEC and periodic boundaries |
@@ -59,10 +59,13 @@ All inputs and outputs use **SI units**.
 from physpy import Projectile
 
 baseball = Projectile(v0=30, angle_deg=45, mass=0.145,
-                      drag_coefficient=0.47, cross_section_area=0.0042)
-sol = baseball.solve()
-print(f"Range with drag:    {sol['x'][-1]:.1f} m")
-print(f"Range without drag: {baseball.range_analytic():.1f} m")
+                      drag_coefficient=0.47, cross_section_area=0.0042, height=1.0)
+s = baseball.summary()
+print(f"Range with drag:    {s['range']:.1f} m")                    # 60.1 m
+print(f"Range without drag: {baseball.range_analytic():.1f} m")     # 92.8 m
+print(f"Terminal velocity:  {baseball.terminal_velocity():.1f} m/s")  # 34.3 m/s
+print(f"Best angle:         {baseball.optimal_angle():.1f} deg")    # 41.2 deg (45 without drag)
+print(f"Impact: {s['impact_speed']:.1f} m/s at {s['impact_angle_deg']:.0f} deg below horizontal")
 # baseball.plot()
 ```
 
@@ -279,6 +282,7 @@ Every solver is tested against something independent of itself:
 
 | Solver | Validated against |
 |---|---|
+| Projectile | Exact no-drag range, flight time, apex and impact speed (1e-9); optimal angle `atan(v0/sqrt(v0²+2gh))`; vertical drop with drag against `v_t tanh(gt/v_t)` and `(v_t²/g) ln cosh(gt/v_t)`; vertical throw apex time and height; terminal-velocity limit; monotone energy loss |
 | N-body | Closed Kepler ellipses; Kepler's 2nd and 3rd laws; measured 2nd/4th-order convergence; bounded symplectic energy error; time reversibility; momentum and angular momentum; figure-eight choreography; Lagrange triangle |
 | Laplace/Poisson | Linear and Fourier-mode solutions (O(h²)); manufactured Poisson solution; coaxial capacitance; dielectric series capacitor (D continuous); Gauss's law; energy = ½CV²; maximum principle; superposition |
 | Circuits (DC/AC) | KCL at every node; Tellegen's theorem (Σ absorbed power = 0); superposition; Thévenin; RC low-pass `H(f)`; RLC resonance, bandwidth and Q; parallel-tank current magnification |
@@ -289,12 +293,13 @@ Every solver is tested against something independent of itself:
 | 2D eigenstates | Separable potentials = sums of 1D levels on non-square grids (1e-9); box (O(h⁴)); 2D oscillator degeneracies; circular well (Bessel zeros) |
 | FDTD | Exact propagation at the magic time step; speed c/n; Fresnel r and t; PEC inversion; discrete energy conserved to 1e-12; cavity modes m·c/2L; conductor attenuation; Yee dispersion relation; slab reflection spectrum vs thin-film theory |
 | Nonlinear dynamics | Exact pendulum period (elliptic K) against integration; energy conservation; damped-envelope rate γ/2; Jacobians against finite differences; Lorenz exponents (0.906, 0, −14.572); exponent sum = trace of the Jacobian; exponents = eigenvalues at a stable fixed point; Kaplan-Yorke dimension 2.062; logistic exponent ln 2 at r = 4; period doubling and the Feigenbaum ratio δ ≈ 4.67 |
+| Randomised networks | Seeded random resistor networks against an independent dense nodal solve; Tellegen and KCL; reciprocity; random N-body momentum conservation; random pendulum energy conservation |
 | Optics | Textbook Fresnel formulas; R + T = 1; Brewster; total and frustrated internal reflection; Bragg peak and stop-band width; Airy (Fabry-Pérot) formula; absorbing films |
 
 ### Running the tests
 
 ```bash
-pytest                                   # 235 tests, ~15 seconds
+pytest                                   # 374 tests, ~15 seconds
 pytest --doctest-modules src/physpy      # docstring examples
 pytest --cov=physpy --cov-report=term-missing
 ```

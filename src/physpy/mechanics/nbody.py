@@ -94,6 +94,7 @@ class NBodySolver:
         return self.G * np.einsum("ij,j,ijk->ik", inv_r3, self.masses, dr)
 
     def kinetic_energy(self, velocities: np.ndarray) -> float:
+        """Total kinetic energy ``sum(m v^2 / 2)`` for the given (N, 3) velocities."""
         return float(0.5 * np.sum(self.masses * np.sum(velocities**2, axis=1)))
 
     def potential_energy(self, positions: np.ndarray) -> float:
@@ -115,9 +116,11 @@ class NBodySolver:
         return np.sum(self.masses[:, None] * np.cross(positions, velocities), axis=0)
 
     def center_of_mass(self, positions: np.ndarray) -> np.ndarray:
+        """Mass-weighted centre of the given (N, 3) positions."""
         return self.masses @ positions / self.masses.sum()
 
     def initial_state(self) -> tuple[np.ndarray, np.ndarray]:
+        """``(positions, velocities)`` arrays of shape (N, 3) built from the bodies."""
         return (np.array([b.position for b in self.bodies]),
                 np.array([b.velocity for b in self.bodies]))
 

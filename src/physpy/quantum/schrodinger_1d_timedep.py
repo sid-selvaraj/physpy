@@ -223,6 +223,7 @@ class SchrodingerSolverTimeDep1D:
         return float(np.sum(np.abs(psi) ** 2) * self.dx)
 
     def probability_density(self, psi: np.ndarray) -> np.ndarray:
+        """``|psi|^2`` on the grid."""
         return np.abs(psi) ** 2
 
     def probability_in_region(self, psi: np.ndarray, a: float, b: float) -> float:
@@ -231,6 +232,7 @@ class SchrodingerSolverTimeDep1D:
         return float(np.sum(np.abs(psi[m]) ** 2) * self.dx)
 
     def expectation_x(self, psi: np.ndarray) -> float:
+        """Mean position of ``psi``, in metres (normalised internally)."""
         return float(np.sum(self.x * np.abs(psi) ** 2) * self.dx / self.norm_check(psi))
 
     def width(self, psi: np.ndarray) -> float:

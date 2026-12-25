@@ -25,7 +25,7 @@ jobs:
       - name: Tests and doctests
         env:
           MPLBACKEND: Agg
-        run: pytest --doctest-modules src/physpy tests --cov=physpy --cov-report=term
+        run: pytest --doctest-modules src/physpy tests --cov=physpy --cov-report=term --cov-fail-under=95
       - name: Examples run
         env:
           MPLBACKEND: Agg

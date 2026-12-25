@@ -37,9 +37,11 @@ class Potential2D:
         raise NotImplementedError
 
     def is_separable(self) -> bool:
+        """True if V(x, y) = Vx(x) + Vy(y), so levels are sums of 1D levels."""
         return False
 
     def energy_analytic(self, nx: int, ny: int, mass: float = m_electron) -> float:
+        """Exact level for quantum numbers ``(nx, ny)`` where known; NaN otherwise."""
         return np.nan
 
 
@@ -59,9 +61,11 @@ class ParticleInBox2D(Potential2D):
         return f"2D Particle in a Box ({self.Lx * 1e9:.2f} nm × {self.Ly * 1e9:.2f} nm)"
 
     def is_separable(self) -> bool:
+        """Always True: the box potential is separable."""
         return True
 
     def energy_analytic(self, nx: int, ny: int, mass: float = m_electron) -> float:
+        """Exact level ``(pi^2 hbar^2 / 2m)(nx^2/Lx^2 + ny^2/Ly^2)``; ``nx, ny`` start at 1."""
         return (np.pi**2 * hbar**2 / (2 * mass)) * (nx**2 / self.Lx**2 + ny**2 / self.Ly**2)
 
     def spectrum(self, count: int, mass: float = m_electron) -> np.ndarray:
@@ -85,12 +89,15 @@ class HarmonicOscillator2D(Potential2D):
         return f"2D Harmonic Oscillator (ω={self.omega:.2e} rad/s)"
 
     def is_separable(self) -> bool:
+        """Always True: the isotropic oscillator is separable."""
         return True
 
     def energy_analytic(self, nx: int, ny: int, mass: float = m_electron) -> float:
+        """Exact level ``hbar omega (nx + ny + 1)``; ``nx, ny`` start at 0."""
         return hbar * self.omega * (nx + ny + 1)
 
     def spectrum(self, count: int, mass: float = m_electron) -> np.ndarray:
+        """Lowest ``count`` levels with degeneracies: ``hbar omega (N + 1)`` appears ``N + 1`` times."""
         E = []
         level = 0
         while len(E) < count:
@@ -120,6 +127,7 @@ class CircularWell2D(Potential2D):
         return f"Circular well (R={self.R * 1e9:.2f} nm)"
 
     def spectrum(self, count: int, mass: float = m_electron) -> np.ndarray:
+        """Lowest ``count`` levels ``hbar^2 j_{m,k}^2 / (2 m R^2)`` from Bessel zeros; m > 0 levels are doubly degenerate."""
         levels = []
         for m in range(0, count + 1):
             for z in jn_zeros(m, count):
@@ -250,9 +258,11 @@ class SchrodingerSolver2D:
         return self._cache if self._cache is not None else self.solve()
 
     def energy_analytic(self, nx: int, ny: int) -> float:
+        """Exact level of the attached potential for ``(nx, ny)``, using this solver's mass."""
         return self.potential.energy_analytic(nx, ny, mass=self.mass)
 
     def probability_density(self, wavefunction_2d: np.ndarray) -> np.ndarray:
+        """``|psi|^2`` on the (y, x) grid."""
         return np.abs(wavefunction_2d) ** 2
 
     def plot(self, ax=None, show: bool = True, state_idx: int = 0):
