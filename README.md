@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests: 427 passing](https://img.shields.io/badge/Tests-427%20passing-brightgreen.svg)](#running-the-tests)
+[![Tests: 492 passing](https://img.shields.io/badge/Tests-492%20passing-brightgreen.svg)](#running-the-tests)
 [![Coverage: 99%](https://img.shields.io/badge/Coverage-99%25-green.svg)](#running-the-tests)
 
 **An open-source Python toolkit for computational physics, where every solver is checked against exact physics.**
@@ -47,6 +47,7 @@ pip install -e ".[dev]"
 | Quantum (1D) | `physpy.quantum` | Eigenstates (O(h⁴) stencil, exact hard walls), wavepacket dynamics (split-step Fourier), imaginary-time ground states, transfer-matrix scattering |
 | Quantum (2D) | `physpy.quantum.schrodinger_2d` | Eigenstates on rectangles or arbitrary hard-wall shapes |
 | Statistical mechanics | `physpy.thermo` | 2D Ising model (Metropolis and Wolff samplers, Onsager's exact solution, exact enumeration); canonical thermodynamics from any set of energy levels; Maxwell-Boltzmann gas; Planck radiation |
+| Relativity | `physpy.relativity` | Lorentz boosts, velocity addition, Doppler and aberration, Thomas-Wigner rotation; decays, thresholds and Compton scattering from four-momenta; Boris-integrated charged-particle motion in E and B fields |
 | Optics | `physpy.optics` | Fresnel coefficients, Brewster and critical angles, multilayer thin films (AR coatings, Bragg mirrors, Fabry-Pérot) |
 | Nonlinear dynamics | `physpy.dynamics` | Driven damped pendulum, Lorenz system, logistic map; full Lyapunov spectra (QR method with analytic Jacobians); Poincaré sections, bifurcation data, Kaplan-Yorke dimension |
 
@@ -276,6 +277,38 @@ print(f"N2 mean speed {n2.mean_speed:.0f} m/s, fraction above 1 km/s: {n2.fracti
 print(f"Sun peak {wien_peak_wavelength(5772)*1e9:.0f} nm, power {blackbody_exitance(5772)/1e6:.2f} MW/m^2")  # 502 nm, 62.94 MW/m^2
 ```
 
+### Relativity: boosts, decays and fields
+
+```python
+import numpy as np
+from physpy.constants import c_light as c, e_charge, m_electron, m_proton
+from physpy.relativity import (
+    add_velocities, thomas_wigner_angle, doppler_factor, decay_products, lab_four_momentum, invariant_mass,
+    two_body_decay_momentum, threshold_beam_energy, ChargedParticle,
+)
+
+MeV_c2, MeV_c = e_charge * 1e6 / c**2, e_charge * 1e6 / c
+
+print(np.linalg.norm(add_velocities([0.9 * c, 0, 0], [0.9 * c, 0, 0])) / c)      # 0.99448 (not 1.8)
+print(np.degrees(thomas_wigner_angle([0.8 * c, 0, 0], [0, 0.8 * c, 0])))          # 28.07: perpendicular boosts rotate the frame
+print(doppler_factor(0.6 * c, 0.0))                                               # 2.0 for a source approaching at 0.6c
+
+# pi+ -> mu+ nu, then viewed from a lab where the pion flies at 0.9c
+m_pi, m_mu = 139.570 * MeV_c2, 105.658 * MeV_c2
+print(two_body_decay_momentum(m_pi, m_mu, 0.0) / MeV_c)                           # 29.79 MeV/c
+mu, nu = decay_products(m_pi, m_mu, 0.0, direction=(0, 0, 1))
+lab = [lab_four_momentum(p, [0, 0, 0.9 * c]) for p in (mu, nu)]
+print(invariant_mass(*lab) / MeV_c2)                                              # 139.57: the pion mass again
+
+# p p -> p p p pbar on a fixed target needs 7 m c^2 of total beam energy (6 m c^2 kinetic)
+print(threshold_beam_energy(m_proton, m_proton, [m_proton] * 4) / (m_proton * c**2))   # 7.0
+
+# An electron in crossed fields drifts at E/B, however relativistic the gyration
+electron = ChargedParticle(m_electron, -e_charge)
+out = electron.integrate([0, 0, 0], [0, 0, 0], 3e-6, 40000, E=[0, 0.003 * c, 0], B=[0, 0, 0.01])
+print(out["x"][-1, 0] / out["t"][-1] / c)                                         # 0.3001 (exact drift: 0.3)
+```
+
 ### Optics: anti-reflection coatings and Bragg mirrors
 
 ```python
@@ -324,13 +357,14 @@ Every solver is tested against something independent of itself:
 | FDTD | Exact propagation at the magic time step; speed c/n; Fresnel r and t; PEC inversion; discrete energy conserved to 1e-12; cavity modes m·c/2L; conductor attenuation; Yee dispersion relation; slab reflection spectrum vs thin-film theory |
 | Nonlinear dynamics | Exact pendulum period (elliptic K) against integration; energy conservation; damped-envelope rate γ/2; Jacobians against finite differences; Lorenz exponents (0.906, 0, −14.572); exponent sum = trace of the Jacobian; exponents = eigenvalues at a stable fixed point; Kaplan-Yorke dimension 2.062; logistic exponent ln 2 at r = 4; period doubling and the Feigenbaum ratio δ ≈ 4.67 |
 | Statistical mechanics | Metropolis and Wolff averages against exact enumeration of every state (L = 2, 3, 4; with and without a field), including the whole energy distribution; `⟨E⟩ = −∂ln Z/∂β`; Onsager's T_c, magnetisation, energy (−√2 J at T_c) and exponent β = 1/8; finite-size scaling ⟨|m|⟩ ∝ L^(−1/8) at T_c; 1D ring against brute force; level sums against Schottky and Einstein closed forms (also from numerically computed oscillator levels); entropy two ways and the third law; Maxwell-Boltzmann moments by quadrature, Kolmogorov-Smirnov test of samples, equipartition; Wien constant, σ from numerically integrating Planck's law, Rayleigh-Jeans and Wien limits |
+| Relativity | Lorentz-metric preservation, `det = 1`, inverse boost, rapidity addition; interval invariance; closed-form velocity addition against boosting four-velocities; time dilation and length contraction by transforming explicit events; Doppler shift and aberration by boosting a photon four-vector; Thomas-Wigner angle against the rotation extracted from `B₂B₁B(w)⁻¹`, including its low-speed limit; π and K decay momenta (29.79, 235.5 MeV/c); decays in flight reproduce the parent's four-momentum; p p̄ and γp→π⁰p thresholds by building the collision; Compton shift by four-momentum conservation; hyperbolic motion; relativistic gyrofrequency and radius; exact energy conservation in B; E×B drift; work-energy theorem; magnetic-mirror invariant μ and reflection point |
 | Randomised networks | Seeded random resistor networks against an independent dense nodal solve; Tellegen and KCL; reciprocity; random N-body momentum conservation; random pendulum energy conservation |
 | Optics | Textbook Fresnel formulas; R + T = 1; Brewster; total and frustrated internal reflection; Bragg peak and stop-band width; Airy (Fabry-Pérot) formula; absorbing films |
 
 ### Running the tests
 
 ```bash
-pytest                                   # 427 tests, ~30 seconds
+pytest                                   # 492 tests, ~35 seconds
 pytest --doctest-modules src/physpy      # docstring examples
 pytest --cov=physpy --cov-report=term-missing
 ```
@@ -383,10 +417,15 @@ class PhysicalSystem:
 - [x] **Optics**: Fresnel, Brewster, TIR, multilayer thin films
 - [x] **Nonlinear dynamics**: driven pendulum, Lorenz, logistic map, Lyapunov spectra
 - [x] **Statistical mechanics**: Ising model (Onsager), canonical ensembles, Maxwell-Boltzmann, blackbody
+- [x] **Relativity**: Lorentz transformations, relativistic kinematics and decays, charged-particle dynamics
 - [x] CI (GitHub Actions: Python 3.10–3.12, ruff, tests, doctests, examples)
 
-### 📋 Planned
-- [ ] **Relativity**: Lorentz transformations, relativistic kinematics and decays
+### 💡 Ideas for next
+
+- Radiative and general-relativistic extensions (gravitational lensing, geodesics)
+- 2D/3D FDTD and frequency-domain EM solvers
+- Many-body quantum methods (Hartree-Fock, exact diagonalisation of spin chains)
+- Hydrodynamics and heat-conduction PDE solvers
 
 ## Contributing
 
