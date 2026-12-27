@@ -16,7 +16,7 @@ from physpy.electromagnetism import (
     Resistor, Capacitor, Inductor, VoltageSource, CurrentSource, Circuit
 )
 from physpy.electromagnetism.circuits_ac import ACCircuit, ACVoltageSource, ACCurrentSource
-from physpy import dynamics, optics
+from physpy import dynamics, optics, thermo
 from physpy.electromagnetism.waves_em import FDTDSolver1D
 from physpy.quantum import (
     SchrodingerSolver1D, ParticleInABox, QuantumHarmonicOscillator,
@@ -42,6 +42,8 @@ __all__ = [
     "optics",
     # Nonlinear dynamics
     "dynamics",
+    # Statistical mechanics
+    "thermo",
     # Version
     "__version__",
 ]
