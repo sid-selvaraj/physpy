@@ -330,8 +330,10 @@ class TestTransient:
         assert np.isclose(iL[0], 1.0)
         assert np.max(np.abs(energy / energy[0] - 1)) < 1e-3
         # Frequency from zero crossings of the inductor current
-        s = np.sign(iL)
-        crossings = sol["t"][1:][np.diff(s) != 0]
+        # count each crossing once, even if a sample lands exactly on zero (np.sign would give 0 and double-count)
+        down = (iL[:-1] > 0) & (iL[1:] <= 0)
+        up = (iL[:-1] < 0) & (iL[1:] >= 0)
+        crossings = sol["t"][1:][down | up]
         f_meas = 1 / (2 * np.mean(np.diff(crossings)))
         assert np.isclose(f_meas, f0, rtol=1e-3)
 

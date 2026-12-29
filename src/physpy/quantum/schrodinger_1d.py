@@ -422,7 +422,10 @@ class SchrodingerSolver1D:
         H = diags([band[2, :-2], band[1, :-1], band[0], band[1, :-1], band[2, :-2]],
                   [-2, -1, 0, 1, 2], format="csc")
         kk = min(k + 2, n - 2)
-        vals, vecs = eigsh(H, k=kk, sigma=sigma, which="LM")
+        # A fixed starting vector makes the result reproducible: with ``v0=None`` ARPACK draws one from an
+        # internal generator whose state carries over between calls, so repeated solves differed at noise level.
+        v0 = np.random.default_rng(0).standard_normal(H.shape[0])
+        vals, vecs = eigsh(H, k=kk, sigma=sigma, which="LM", v0=v0)
         order = np.argsort(vals)[:k]
         return vals[order], vecs[:, order]
 

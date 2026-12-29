@@ -236,7 +236,8 @@ class SchrodingerSolver2D:
         -------
         energies : ndarray (k,)
         wavefunctions : ndarray (Ny, Nx, k)
-            Real, normalized so that ``Σ|ψ|² dx dy = 1``.
+            Real, normalized so that ``Σ|ψ|² dx dy = 1``. Sign convention: the point of largest
+            ``|ψ|`` is positive (degenerate states are arbitrary mixtures, so only the sign is fixed).
         """
         H, mask = self.hamiltonian()
         n = H.shape[0]
@@ -245,12 +246,18 @@ class SchrodingerSolver2D:
         # T is positive semi-definite, so min(V) is a strict lower bound for E.
         scale = max(np.ptp(V_allowed), hbar**2 / (2 * self.mass) * (1 / self.dx**2 + 1 / self.dy**2) * 1e-3)
         sigma = V_allowed.min() - 1e-3 * scale
-        vals, vecs = eigsh(H, k=k, sigma=sigma, which="LM")
+        # Fixed starting vector: ARPACK's own random start depends on how many calls came before (reproducibility).
+        v0 = np.random.default_rng(0).standard_normal(n)
+        vals, vecs = eigsh(H, k=k, sigma=sigma, which="LM", v0=v0)
         order = np.argsort(vals)
         vals, vecs = vals[order], vecs[:, order]
         psi = np.zeros((self.num_points_y, self.num_points_x, k))
         psi[mask] = vecs
         psi /= np.sqrt(np.sum(psi**2, axis=(0, 1)) * self.dx * self.dy)
+        for j in range(k):                                   # sign convention: the largest-|psi| point is positive
+            flat = psi[:, :, j].ravel()
+            if flat[np.argmax(np.abs(flat))] < 0:
+                psi[:, :, j] = -psi[:, :, j]
         self._cache = (vals, psi)
         return vals, psi
 

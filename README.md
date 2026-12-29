@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests: 530 passing](https://img.shields.io/badge/Tests-530%20passing-brightgreen.svg)](#running-the-tests)
+[![Tests: 549 passing](https://img.shields.io/badge/Tests-549%20passing-brightgreen.svg)](#running-the-tests)
 [![Coverage: 99%](https://img.shields.io/badge/Coverage-99%25-green.svg)](#running-the-tests)
 
 **An open-source Python toolkit for computational physics, where every solver is checked against exact physics.**
@@ -395,7 +395,7 @@ Every solver is tested against something independent of itself:
 ### Running the tests
 
 ```bash
-pytest                                   # 530 tests, ~40 seconds
+pytest                                   # 549 tests, ~50 seconds
 pytest --doctest-modules src/physpy      # docstring examples
 pytest --cov=physpy --cov-report=term-missing
 ```

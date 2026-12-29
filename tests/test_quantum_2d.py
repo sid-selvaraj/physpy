@@ -404,8 +404,17 @@ class TestRewrite:
         E, psi = s.solve()
         assert np.allclose(E, box.spectrum(3), rtol=1e-5)
         p = psi[:, :, 1]
-        assert np.count_nonzero(np.diff(np.sign(p[3:-3, 20]))) == 1   # node along y
-        assert np.count_nonzero(np.diff(np.sign(p[40, 3:-3]))) == 0   # none along x
+        # Never sample ON a node: there the exact wavefunction is 0 and its sign is rounding noise.
+        # Along y (column through the peak of the x profile) the two lobes must each be single-signed
+        # and opposite; along x (a row inside one lobe) there must be no sign change at all.
+        lobe_low, lobe_high = p[3:38, 20], p[43:-3, 20]
+        assert np.all(lobe_low * lobe_low[len(lobe_low) // 2] > 0)
+        assert np.all(lobe_high * lobe_high[len(lobe_high) // 2] > 0)
+        assert lobe_low[0] * lobe_high[0] < 0                         # node across y, between the lobes
+        row = p[20, 3:-3]
+        assert np.all(row * row[len(row) // 2] > 0)                   # no node along x
+        # and the amplitude really does vanish on the nodal line y = Ly/2
+        assert np.max(np.abs(p[40, :])) < 1e-6 * np.max(np.abs(p))
 
     def test_fourth_order_box_precision(self):
         box = ParticleInBox2D(Lx=1e-9, Ly=1.3e-9)
@@ -451,3 +460,49 @@ class TestRewrite:
         pot = CustomPotential2D(lambda x, y: np.zeros((len(x), len(y))))
         with pytest.raises(ValueError, match="shape"):
             SchrodingerSolver2D(pot, (0, 1), (0, 1), 10, 12)
+
+
+class TestReproducibility:
+    """Results must not depend on what ran earlier in the process.
+
+    ARPACK draws its starting vector from an internal generator whose state persists between calls, so
+    solving the same problem twice used to give different noise, and for 2D sometimes a flipped sign.
+    That surfaced as a test that passed on one machine and failed on another.
+    """
+
+    @staticmethod
+    def _unrelated_arpack_work():
+        from scipy.sparse import diags
+        from scipy.sparse.linalg import eigsh
+        H = diags([np.ones(299), -2 * np.ones(300), np.ones(299)], [-1, 0, 1], format="csc")
+        for _ in range(3):
+            eigsh(H, k=3, sigma=-5.0, which="LM")
+
+    def test_2d_solve_is_bitwise_reproducible(self):
+        def solve():
+            box = ParticleInBox2D(Lx=1e-9, Ly=2e-9)
+            return SchrodingerSolver2D(box, (0, 1e-9), (0, 2e-9), 41, 81, num_states=3, order=4).solve()
+
+        E1, psi1 = solve()
+        self._unrelated_arpack_work()
+        E2, psi2 = solve()
+        assert np.array_equal(E1, E2) and np.array_equal(psi1, psi2)
+
+    def test_1d_order4_solve_is_bitwise_reproducible(self):
+        from physpy.quantum import QuantumHarmonicOscillator, SchrodingerSolver1D
+
+        def solve():
+            q = QuantumHarmonicOscillator(1e15)
+            return SchrodingerSolver1D(q, -3e-9, 3e-9, num_points=2500, num_states=4, order=4).solve()
+
+        E1, psi1 = solve()
+        self._unrelated_arpack_work()
+        E2, psi2 = solve()
+        assert np.array_equal(E1, E2) and np.array_equal(psi1, psi2)
+
+    def test_2d_sign_convention_largest_amplitude_is_positive(self):
+        box = ParticleInBox2D(Lx=1e-9, Ly=1.3e-9)
+        _, psi = SchrodingerSolver2D(box, (0, 1e-9), (0, 1.3e-9), 31, 41, num_states=5, order=4).solve()
+        for j in range(5):
+            flat = psi[:, :, j].ravel()
+            assert flat[np.argmax(np.abs(flat))] > 0
